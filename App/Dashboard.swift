@@ -428,6 +428,8 @@ struct ModeSlider: View {
     let mode: PowerMode?
     let select: (PowerMode) -> Void
     @GestureState private var drag: CGFloat?
+    @FocusState private var focused: Bool
+    @State private var keyboard = false
     @Environment(\.layoutDirection) private var direction
     @Environment(\.isEnabled) private var enabled
 
@@ -470,13 +472,21 @@ struct ModeSlider: View {
                     Circle().fill(.white)
                         .overlay(Circle().strokeBorder(ink, lineWidth: 3))
                         .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                        .frame(width: 22, height: 22).offset(x: inset + position - 11, y: 3.5)
+                        .frame(width: 22, height: 22)
+                        .background {
+                            if focused && keyboard {
+                                Circle().stroke(ink.opacity(colors.increased ? 1 : 0.45), lineWidth: 3)
+                                    .frame(width: 30, height: 30)
+                            }
+                        }
+                        .offset(x: inset + position - 11, y: 3.5)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($drag) { value, state, _ in state = logicalX(value.location.x) }
+                .onChanged { _ in keyboard = false }
                 .onEnded { value in
                     guard enabled, let target = PowerMode.snap(logicalX(value.location.x), width: width, choices: choices),
                           target != mode else { return }
@@ -485,7 +495,14 @@ struct ModeSlider: View {
         }
         .frame(height: 48)
         .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onChange(of: focused) { _, now in
+            let event = NSApp.currentEvent?.type
+            keyboard = now && (event == .keyDown || event == .keyUp)
+        }
         .onMoveCommand { move in
+            keyboard = true
             switch move {
             case .left: step(direction == .leftToRight ? -1 : 1)
             case .right: step(direction == .leftToRight ? 1 : -1)

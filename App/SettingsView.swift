@@ -138,8 +138,13 @@ final class ModeAction: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(500))
                 actual = await PowerMode.current()
             }
-            message = result == nil ? "Change cancelled or failed. Check Battery Settings." :
-                actual == mode && (profile == nil || profile == PowerMode.profile) ? "Verified: \(mode.rawValue)" : "Change not verified. Check Battery Settings."
+            guard result != nil, actual == mode, profile == nil || profile == PowerMode.profile else {
+                message = result == nil ? "Change cancelled or failed. Check Battery Settings." : "Change not verified. Check Battery Settings."
+                return
+            }
+            message = nil
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: "Power mode: \(mode.rawValue)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
     }
 }
