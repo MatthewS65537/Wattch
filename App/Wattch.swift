@@ -36,7 +36,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     private var preferences: [String: Bool] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        defaults.register(defaults: Preference.defaults)
+        Preference.register(in: defaults)
         Updates.shared.start()
         preferences = Preference.snapshot(defaults)
         item.button?.target = self
@@ -105,7 +105,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
 
     private func schedule() {
         timer?.invalidate()
-        let waiting = preferences[Preference.menuTime] == true && battery?.awaitingTime == true
+        let waiting = preferences[Preference.menuTimeLeft] == true && battery?.awaitingTime == true
         guard !sleeping, waiting || preferences[Preference.menuWatts] == true || popover != nil || notifications == nil else { return }
         let interval: TimeInterval = popover == nil ? 60 : 10
         timer = Timer.scheduledTimer(timeInterval: interval, target: self,
@@ -184,8 +184,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             button.image = icon.image
             lastIcon = icon
         }
-        let title = battery?.compactTitle(time: preferences[Preference.menuTime] == true,
-                                          power: preferences[Preference.menuWatts] == true) ?? ""
+        let title = battery?.compactTitle(preferences: preferences) ?? ""
         if button.title != title { button.title = title }
         let position: NSControl.ImagePosition = title.isEmpty ? .imageOnly : .imageLeading
         if button.imagePosition != position { button.imagePosition = position }
@@ -324,14 +323,6 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     func popoverDidClose(_ notification: Notification) {
         popover = nil
         schedule()
-    }
-}
-
-extension Battery {
-    func compactTitle(time: Bool, power: Bool) -> String {
-        let estimate = clock ?? approximateTime ?? (awaitingTime || state == .charging ? "…" : nil)
-        let rate = systemWatts.map { $0.formatted(.number.precision(.fractionLength($0 < 10 ? 1 : 0))) + "W" }
-        return [time ? estimate : nil, power ? rate ?? "—W" : nil].compactMap { $0 }.joined(separator: " ")
     }
 }
 

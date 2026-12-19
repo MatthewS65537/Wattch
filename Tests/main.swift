@@ -237,13 +237,40 @@ print("Idle AC, sensor units, System Information, helper attribution and CPU tim
 
 let suite = UserDefaults(suiteName: "wattch-tests")!
 suite.removePersistentDomain(forName: "wattch-tests")
-suite.register(defaults: Preference.defaults)
+Preference.register(in: suite)
 let initial = Preference.snapshot(suite)
 suite.set(true, forKey: Preference.appsExpanded)
 suite.set("x", forKey: "NSStatusItem Preferred Position Item-0")
 precondition(Preference.snapshot(suite) == initial)
 suite.set(true, forKey: Preference.menuWatts)
 precondition(Preference.snapshot(suite) != initial && Preference.snapshot(suite)[Preference.menuWatts] == true)
-precondition(initial.count == 5 + Stat.allCases.count)
+precondition(initial.count == 7 + Stat.allCases.count)
+let statusKeys = [Preference.menuFull, Preference.menuUntilFull, Preference.menuTimeLeft]
+precondition(statusKeys.allSatisfy { initial[$0] == true })
+suite.set(false, forKey: Preference.menuTime)
+Preference.register(in: suite)
+precondition(statusKeys.allSatisfy { !suite.bool(forKey: $0) })
+suite.set(true, forKey: Preference.menuFull)
+let reopened = UserDefaults(suiteName: "wattch-tests")!
+Preference.register(in: reopened)
+precondition(statusKeys.map { reopened.bool(forKey: $0) } == [true, false, false])
+func statusSample(_ ac: Bool, _ charging: Bool, _ percent: Int, _ minutes: Int?) -> Battery {
+    Battery(current: percent, maximum: 100, onAC: ac, charging: charging, charged: nil,
+            emptyMinutes: minutes, fullMinutes: minutes)
+}
+for (sample, key, expected) in [
+    (statusSample(true, false, 100, nil), Preference.menuFull, "Full"),
+    (statusSample(true, true, 75, 65), Preference.menuUntilFull, "1:05 to full"),
+    (statusSample(true, true, 75, -1), Preference.menuUntilFull, "Charging…"),
+    (statusSample(true, false, 75, 65), Preference.menuUntilFull, "Not charging"),
+    (statusSample(false, false, 75, 155), Preference.menuTimeLeft, "2:35 left"),
+    (statusSample(false, false, 75, 0), Preference.menuTimeLeft, "Estimating…")
+] {
+    precondition(sample.compactTitle(preferences: initial) == expected)
+    for enabled in statusKeys {
+        precondition(sample.compactTitle(preferences: [enabled: true]) == (key == enabled ? expected : ""))
+    }
+    precondition(sample.compactTitle(preferences: [Preference.menuWatts: true]) == "—W")
+}
 suite.removePersistentDomain(forName: "wattch-tests")
 print("Trace runs, pruning, power mode cache, top-app ranking and preference filtering passed")

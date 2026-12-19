@@ -43,6 +43,9 @@ enum Preference {
     static let temperatureScale = "temperature.scale"
     static let menuPercent = "menu.percent"
     static let menuTime = "menu.time"
+    static let menuFull = "menu.full"
+    static let menuUntilFull = "menu.untilFull"
+    static let menuTimeLeft = "menu.timeLeft"
     static let menuWatts = "menu.watts"
     static let chart = "popover.chart"
     static let apps = "popover.apps"
@@ -57,9 +60,41 @@ enum Preference {
 }
 
 extension Preference {
-    static var visibleKeys: [String] { [menuPercent, menuTime, menuWatts, chart, apps] + Stat.allCases.map(\.key) }
+    static func register(in store: UserDefaults) {
+        store.register(defaults: defaults)
+        let showTime = store.bool(forKey: menuTime)
+        store.register(defaults: [menuFull: showTime, menuUntilFull: showTime, menuTimeLeft: showTime])
+    }
+
+    static var visibleKeys: [String] {
+        [menuPercent, menuFull, menuUntilFull, menuTimeLeft, menuWatts, chart, apps] + Stat.allCases.map(\.key)
+    }
 
     static func snapshot(_ defaults: UserDefaults) -> [String: Bool] {
         Dictionary(uniqueKeysWithValues: visibleKeys.map { ($0, defaults.bool(forKey: $0)) })
+    }
+}
+
+extension Battery {
+    private func menuStatus(_ preferences: [String: Bool]) -> String? {
+        switch state {
+        case .full:
+            return preferences[Preference.menuFull] == true ? state.rawValue : nil
+        case .charging, .plugged:
+            guard preferences[Preference.menuUntilFull] == true else { return nil }
+            return clock.map { "\($0) to full" } ?? (state == .charging ? "Charging…" : state.rawValue)
+        case .draining:
+            guard preferences[Preference.menuTimeLeft] == true else { return nil }
+            return (clock ?? approximateTime).map { "\($0) left" } ?? "Estimating…"
+        case .unknown:
+            return nil
+        }
+    }
+
+    func compactTitle(preferences: [String: Bool]) -> String {
+        let status = menuStatus(preferences)
+        guard preferences[Preference.menuWatts] == true else { return status ?? "" }
+        let rate = systemWatts.map { $0.formatted(.number.precision(.fractionLength($0 < 10 ? 1 : 0))) + "W" }
+        return [status, rate ?? "—W"].compactMap { $0 }.joined(separator: " ")
     }
 }

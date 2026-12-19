@@ -21,7 +21,9 @@ struct SettingsView: View {
     @AppStorage(WattchAppearance.key) private var appearance = WattchAppearance.system
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.menuPercent) private var menuPercent = true
-    @AppStorage(Preference.menuTime) private var menuTime = true
+    @AppStorage(Preference.menuFull) private var menuFull = true
+    @AppStorage(Preference.menuUntilFull) private var menuUntilFull = true
+    @AppStorage(Preference.menuTimeLeft) private var menuTimeLeft = true
     @AppStorage(Preference.menuWatts) private var menuWatts = false
     @AppStorage(Preference.chart) private var chart = true
     @AppStorage(Preference.apps) private var apps = true
@@ -30,8 +32,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             Picker("Settings", selection: $page) {
                 Text("Display").tag(0)
-                Text("Power modes").tag(1)
-                Text("Updates").tag(2)
+                Text("Updates").tag(1)
             }.labelsHidden().pickerStyle(.segmented)
             if page == 0 {
                 Picker("Appearance", selection: $appearance) {
@@ -39,9 +40,12 @@ struct SettingsView: View {
                 }.pickerStyle(.segmented)
                 section("Menu bar", icon: "menubar.rectangle") {
                     Toggle("Percentage", isOn: $menuPercent)
-                    Toggle("Time or status", isOn: $menuTime)
                     Toggle("System watts", isOn: $menuWatts)
                         .help("Checks whole-Mac power about once a minute while shown")
+                    Toggle("Time left on battery", isOn: $menuTimeLeft)
+                    Toggle("Time until full", isOn: $menuUntilFull)
+                        .help("Shows Not charging when plugged in but not charging")
+                    Toggle("Full when charged", isOn: $menuFull)
                 }
                 section("Everyday", icon: "chart.xyaxis.line") {
                     Toggle("Power history", isOn: $chart)
@@ -56,18 +60,8 @@ struct SettingsView: View {
                 section("Capacity (mAh)", icon: "battery.100percent") {
                     ForEach(Stat.capacities) { StatToggle(stat: $0) }
                 }
-            } else if page == 2 {
-                UpdateSettings()
             } else {
-                Label("Run your own shortcuts", systemImage: "bolt.circle").font(.headline)
-                Text("Right-click the menu bar icon to switch modes. Wattch asks for administrator approval for each change to the active power profile. Enter a trusted shortcut name to override a mode, or leave it blank.")
-                    .fixedSize(horizontal: false, vertical: true)
-                Grid(alignment: .leading, verticalSpacing: 12) {
-                    ForEach(PowerMode.choices, id: \.self) { ShortcutField(mode: $0) }
-                }
-                Text("Wattch asks before running a shortcut and checks the active mode afterward. macOS handles permissions.")
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Open Battery Settings…", action: PowerMode.openSettings)
+                UpdateSettings()
             }
             Divider()
             HStack {
@@ -90,23 +84,6 @@ struct SettingsView: View {
             Label(title, systemImage: icon).font(.headline)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2),
                       spacing: 10, content: content)
-        }
-    }
-}
-
-private struct ShortcutField: View {
-    let mode: PowerMode
-    @AppStorage private var name: String
-
-    init(mode: PowerMode) {
-        self.mode = mode
-        _name = AppStorage(wrappedValue: "", mode.shortcutKey)
-    }
-
-    var body: some View {
-        GridRow {
-            Text(mode.rawValue)
-            TextField("Shortcut name", text: $name).accessibilityLabel(mode.rawValue + " shortcut")
         }
     }
 }
