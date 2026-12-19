@@ -51,6 +51,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             CFRunLoopAddSource(CFRunLoopGetMain(), notifications, .commonModes)
         }
         let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(applyAppearance),
+                           name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged),
@@ -80,7 +82,18 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         refresh()
     }
 
+    private var appearance: NSAppearance? {
+        let choice = WattchAppearance(rawValue: defaults.string(forKey: WattchAppearance.key) ?? "") ?? .system
+        return choice.native(increasedContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+    }
+
+    @objc private func applyAppearance() {
+        settings?.appearance = appearance
+        popover?.appearance = appearance
+    }
+
     @objc private func preferencesChanged() {
+        applyAppearance()
         let current = Preference.snapshot(defaults)
         guard current != preferences else { return }
         preferences = current
@@ -219,6 +232,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             let host = NSHostingController(rootView: SettingsView())
             host.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
             let window = NSWindow(contentViewController: host)
+            window.appearance = appearance
             window.title = "Wattch Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
@@ -241,6 +255,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         }
         guard let button = item.button else { return }
         let panel = NSPopover()
+        panel.appearance = appearance
         panel.delegate = self
         panel.behavior = .transient
         panel.animates = false

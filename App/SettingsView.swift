@@ -1,7 +1,24 @@
 import SwiftUI
 
+enum WattchAppearance: String, CaseIterable {
+    case system = "System"
+    case light = "Light"
+    case dark = "Dark"
+
+    static let key = "display.appearance"
+
+    func native(increasedContrast: Bool) -> NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: increasedContrast ? .accessibilityHighContrastAqua : .aqua)
+        case .dark: return NSAppearance(named: increasedContrast ? .accessibilityHighContrastDarkAqua : .darkAqua)
+        }
+    }
+}
+
 struct SettingsView: View {
     @State private var page = 0
+    @AppStorage(WattchAppearance.key) private var appearance = WattchAppearance.system
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.menuPercent) private var menuPercent = true
     @AppStorage(Preference.menuTime) private var menuTime = true
@@ -10,13 +27,16 @@ struct SettingsView: View {
     @AppStorage(Preference.apps) private var apps = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 16) {
             Picker("Settings", selection: $page) {
                 Text("Display").tag(0)
                 Text("Power modes").tag(1)
                 Text("Updates").tag(2)
             }.labelsHidden().pickerStyle(.segmented)
             if page == 0 {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(WattchAppearance.allCases, id: \.self) { Text($0.rawValue) }
+                }.pickerStyle(.segmented)
                 section("Menu bar", icon: "menubar.rectangle") {
                     Toggle("Percentage", isOn: $menuPercent)
                     Toggle("Time or status", isOn: $menuTime)

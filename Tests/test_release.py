@@ -22,6 +22,9 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(items[1].find("enclosure").get("url"),
                          "https://github.com/MatthewS65537/Wattch/releases/download/v0.1.0/Wattch-0.1.0-universal.zip")
         preview.write(self.previous)
+        next_preview = appcast("0.2.0-beta.2", 6, self.archive, "test", self.previous)
+        self.assertEqual([item.findtext(SP + "version") for item in next_preview.findall("channel/item")],
+                         ["6", "5", "4"])
         stable = appcast("0.2.0", 6, self.archive, "test", self.previous)
         self.assertEqual(len(stable.findall("channel/item")), 1)
 

@@ -52,7 +52,7 @@ def appcast(label, build, archive, signature, previous):
         for entry in old.findall("item"):
             if int(entry.findtext(SP + "version")) >= build or version(entry.findtext(SP + "shortVersionString")) >= version(label):
                 raise SystemExit("Both version and build must increase")
-            if "-" in label and entry.find(SP + "channel") is None:
+            if "-" in label:
                 channel.append(entry)
     return ET.ElementTree(root)
 
