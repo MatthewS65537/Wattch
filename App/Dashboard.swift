@@ -276,11 +276,7 @@ struct Dashboard: View {
 
     private var modeControls: some View {
         VStack(spacing: 8) {
-            HStack {
-                Text("Power mode").fontWeight(.semibold)
-                Spacer()
-                settingsLink("Battery Settings…", action: PowerMode.openSettings)
-            }
+            Text("Power mode").fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
             let choices = PowerMode.choices.filter { profile?.command($0) != nil || $0.shortcut != nil || $0 == mode }
             if choices.count > 1 {
                 ModeSlider(colors: colors, choices: choices, mode: requested ?? mode) { target in

@@ -59,6 +59,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         center.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged),
                                                name: UserDefaults.didChangeNotification, object: defaults)
+        NotificationCenter.default.addObserver(self, selector: #selector(powerStateChanged),
+                                               name: .NSProcessInfoPowerStateDidChange, object: nil)
         schedule()
         refresh()
     }
@@ -176,10 +178,15 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         details = value
     }
 
+    @objc nonisolated private func powerStateChanged() {
+        Task { @MainActor in render() }
+    }
+
     private func render() {
         guard let button = item.button else { return }
         let icon = StatusBattery(level: battery?.percent, state: battery?.state ?? .unknown,
-                                 digits: preferences[Preference.menuPercent] == true)
+                                 digits: preferences[Preference.menuPercent] == true,
+                                 lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
         if lastIcon != icon {
             button.image = icon.image
             lastIcon = icon
@@ -189,7 +196,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         if button.title != title { button.title = title }
         let position: NSControl.ImagePosition = title.isEmpty ? .imageOnly : .imageLeading
         if button.imagePosition != position { button.imagePosition = position }
-        let summary = "Wattch, " + (battery?.summary ?? "Battery unavailable")
+        let summary = "Wattch, " + (battery?.summary ?? "Battery unavailable") + (icon.lowPower ? ", Low Power Mode" : "")
         if summary != lastSummary {
             button.setAccessibilityLabel(summary)
             button.toolTip = summary
@@ -327,27 +334,25 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     }
 }
 
-struct StatusBattery: Equatable {
-    let level: Int?
-    let state: Battery.State
-    let digits: Bool
-
+extension StatusBattery {
     var image: NSImage {
         let attached = state == .charging || state == .plugged || state == .full
         let width: CGFloat = (digits ? 28 : 22) + (digits && attached ? 7 : 0)
         return NSImage(size: NSSize(width: width + 3, height: 18), flipped: false) { _ in
-            let ink = NSColor(srgbRed: 0.04, green: 0.08, blue: 0.12, alpha: 1)
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let inverted = tone == .neutral && !dark
+            let ink: NSColor = inverted ? .white : .black
             let tint: NSColor
-            switch state {
-            case .charging, .full: tint = NSColor(srgbRed: 0.33, green: 0.94, blue: 0.59, alpha: 1)
-            case .plugged: tint = NSColor(srgbRed: 0.55, green: 0.75, blue: 1, alpha: 1)
-            case .draining where (level ?? 100) <= 20: tint = NSColor(srgbRed: 1, green: 0.46, blue: 0.41, alpha: 1)
-            default: tint = NSColor(srgbRed: 0.29, green: 0.85, blue: 0.86, alpha: 1)
+            switch tone {
+            case .neutral: tint = .labelColor
+            case .charging: tint = .systemGreen
+            case .lowPower: tint = .systemYellow
+            case .warning: tint = .systemRed
             }
             let body = NSRect(x: 0.5, y: 1, width: width - 1, height: 16)
             let shell = NSBezierPath(roundedRect: body, xRadius: 4, yRadius: 4)
             let cap = NSBezierPath(roundedRect: NSRect(x: width - 2, y: 6, width: 4.5, height: 6), xRadius: 2, yRadius: 2)
-            ink.setFill()
+            NSColor.black.setFill()
             cap.fill()
             NSColor.white.setStroke()
             cap.stroke()
@@ -356,8 +361,8 @@ struct StatusBattery: Equatable {
             NSGraphicsContext.saveGraphicsState()
             let inside = body.insetBy(dx: 1.5, dy: 1.5)
             NSBezierPath(roundedRect: inside, xRadius: 2.5, yRadius: 2.5).addClip()
-            let low = state == .draining && (level ?? 100) <= 20
-            (low ? NSColor(srgbRed: 1, green: 0.79, blue: 0.77, alpha: 1) : NSColor(white: 0.87, alpha: 1)).setFill()
+            let track = NSColor(white: inverted ? 0.43 : 0.64, alpha: 1)
+            (tone == .warning ? tint.blended(withFraction: 0.32, of: .white) ?? track : track).setFill()
             inside.fill()
             tint.setFill()
             if let level {

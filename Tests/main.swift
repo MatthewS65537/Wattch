@@ -1,5 +1,19 @@
 import Foundation
 
+func icon(_ level: Int?, _ state: Battery.State, lowPower: Bool = false) -> StatusBattery {
+    StatusBattery(level: level, state: state, digits: true, lowPower: lowPower)
+}
+
+let ordinary = icon(21, .draining)
+let saving = icon(21, .draining, lowPower: true)
+precondition(ordinary != saving && ordinary.tone == .neutral && saving.tone == .lowPower)
+precondition(icon(20, .draining).tone == .warning)
+precondition(icon(0, .draining, lowPower: true).tone == .warning)
+precondition(icon(10, .charging).tone == .charging)
+precondition(icon(10, .charging, lowPower: true).tone == .lowPower)
+precondition(icon(10, .plugged).tone == .neutral && icon(100, .full).tone == .neutral)
+precondition(icon(nil, .draining).tone == .neutral && icon(nil, .unknown).tone == .neutral)
+
 func reading(_ ac: Bool? = false, charging: Bool? = false, charged: Bool? = false,
              level: Int? = 72, max: Int? = 100, minutes: Int? = 320, current: Int64? = -700) -> Battery {
     Battery(current: level, maximum: max, onAC: ac, charging: charging, charged: charged,

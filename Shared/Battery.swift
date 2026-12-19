@@ -1,5 +1,20 @@
 import Foundation
 
+struct StatusBattery: Equatable {
+    enum Tone { case neutral, warning, lowPower, charging }
+
+    let level: Int?
+    let state: Battery.State
+    let digits: Bool
+    let lowPower: Bool
+
+    var tone: Tone {
+        if state == .draining, let level, level <= 20 { return .warning }
+        if lowPower { return .lowPower }
+        return state == .charging ? .charging : .neutral
+    }
+}
+
 struct Battery {
     enum State: String {
         case draining = "On battery"
