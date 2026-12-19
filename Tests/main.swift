@@ -1,0 +1,39 @@
+import Foundation
+
+func reading(_ ac: Bool? = false, charging: Bool? = false, charged: Bool? = false,
+             level: Int? = 72, max: Int? = 100, minutes: Int? = 320, current: Int64? = -700) -> Battery {
+    Battery(current: level, maximum: max, onAC: ac, charging: charging, charged: charged,
+            emptyMinutes: minutes, fullMinutes: 85, millivolts: 12000, milliamps: current)
+}
+
+let draining = reading()
+precondition(draining.level == "72%" && draining.duration == "5h 20m")
+precondition(draining.watts == 8.4 && draining.state == .draining)
+let charging = reading(true, charging: true, current: 2000)
+precondition(charging.watts == 24 && charging.duration == "1h 25m")
+precondition(charging.state == .charging && charging.symbol.contains("bolt"))
+let plugged = reading(true)
+precondition(plugged.state == .plugged && plugged.minutes == nil && plugged.watts == 8.4)
+precondition(reading(true, charged: true, level: 100).state == .full)
+precondition(reading(nil).state == .unknown && reading(nil).watts == nil)
+precondition(reading(level: 36, max: 50).percent == 72)
+precondition(reading(level: 101).percent == nil && reading(max: 0).percent == nil)
+precondition(reading(level: nil).percent == nil && reading(level: 0).percent == 0)
+for bad in [-1, 0, 65535, Int.max] {
+    precondition(reading(minutes: bad).minutes == nil)
+}
+for bad: Int64 in [0, Int64.min, 65535, 2000, -30000] {
+    precondition(reading(current: bad).watts == nil)
+}
+precondition(reading(true, charging: true).watts == nil)
+let start = Date(timeIntervalSince1970: 0)
+var history = History()
+for i in 0...3600 {
+    history.record(draining, at: start.addingTimeInterval(Double(i)))
+}
+precondition(history.samples.count == 181)
+history.record(charging, at: start.addingTimeInterval(3601))
+precondition(history.samples.count == 1 && history.samples.first?.watts == 24)
+history.record(nil, at: start)
+precondition(history.samples.isEmpty)
+print("Battery states, estimates, power validation and bounded history passed")

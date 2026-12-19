@@ -1,0 +1,20 @@
+name: macOS build
+on: [push]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check readings and history
+        run: |
+          swiftc Shared/Battery.swift App/History.swift Tests/main.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+      - name: Compile Wattch and embedded widget
+        run: |
+          xcodebuild -project Wattch.xcodeproj -scheme Wattch -configuration Release \
+            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build

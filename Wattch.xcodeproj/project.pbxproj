@@ -1,0 +1,504 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		129E1C2F8A41EDC53236A166 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 724893176DCCA7010308ACAC /* Assets.xcassets */; };
+		20E0AA21EA4DEA66212D4F28 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DC110A7A270F55AE9332E806 /* Cocoa.framework */; };
+		34FE8F340F640E61FE87579B /* WattchWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B65CC9E4FA5A9AADE737A3CB /* WattchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4CB72946001292A925753B11 /* History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 687383CE52EC8F56B81BFB8C /* History.swift */; };
+		60C893E22747052CD997771B /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DC110A7A270F55AE9332E806 /* Cocoa.framework */; };
+		6EBB5B6F838BADD116C7E639 /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F16A6597AC2C5A06D312CA /* Reader.swift */; };
+		833A2BFFE5F410A89DFC611B /* Wattch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57B94E75045453ED0C5A8075 /* Wattch.swift */; };
+		9F79B0F708C9A922E9EA013C /* WattchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1E7BAC1802F6EF7DEF0CA1 /* WattchWidget.swift */; };
+		B007C42C99571ADA88EF9A83 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EF349313BAD8336678EF20 /* Dashboard.swift */; };
+		BD58E39AB6FAAA4ED797C1DB /* Battery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03011CD02AF267558FB1909A /* Battery.swift */; };
+		CA8F156F0EF0AA4D8363919F /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F16A6597AC2C5A06D312CA /* Reader.swift */; };
+		E6D44F8A07F6989739FBD223 /* Battery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03011CD02AF267558FB1909A /* Battery.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F15D9E2006D70FD9AF633A88 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F6378EC7E8C6C0AB26288590 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BC5E64C62B5CA42A75E96198;
+			remoteInfo = WattchWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AE3267A90B9A9A632942884F /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				34FE8F340F640E61FE87579B /* WattchWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		03011CD02AF267558FB1909A /* Battery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Battery.swift; sourceTree = "<group>"; };
+		18EF349313BAD8336678EF20 /* Dashboard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
+		332A7A9E22FB7EFA974A1879 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		57B94E75045453ED0C5A8075 /* Wattch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Wattch.swift; sourceTree = "<group>"; };
+		687383CE52EC8F56B81BFB8C /* History.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
+		724893176DCCA7010308ACAC /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AB3421CD27E71AD0A913B77E /* WattchWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = WattchWidget.entitlements; sourceTree = "<group>"; };
+		B65CC9E4FA5A9AADE737A3CB /* WattchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WattchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BBD62B58C21E69531DF38B12 /* Wattch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wattch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CC1E7BAC1802F6EF7DEF0CA1 /* WattchWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WattchWidget.swift; sourceTree = "<group>"; };
+		D1F16A6597AC2C5A06D312CA /* Reader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reader.swift; sourceTree = "<group>"; };
+		DC110A7A270F55AE9332E806 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4052EC3471622410AA7B05F5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				20E0AA21EA4DEA66212D4F28 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BC579D5124B4A40CB7418FEA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				60C893E22747052CD997771B /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		58A5032CEEFF8A377C1E7912 /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				CC1E7BAC1802F6EF7DEF0CA1 /* WattchWidget.swift */,
+				332A7A9E22FB7EFA974A1879 /* Info.plist */,
+				AB3421CD27E71AD0A913B77E /* WattchWidget.entitlements */,
+			);
+			name = Widget;
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		72CA0B053E5BA585D35F768A /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				DC110A7A270F55AE9332E806 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		817B2C1343BFE9CC809A4BF1 = {
+			isa = PBXGroup;
+			children = (
+				AE54E8D9D82ABEFA600B65CF /* Products */,
+				B3F8131D404D45C2220CB60B /* Frameworks */,
+				EF0D8EDEFCC93162C646E99D /* Shared */,
+				AB2A2A8EF37F856709AF89A5 /* App */,
+				58A5032CEEFF8A377C1E7912 /* Widget */,
+				724893176DCCA7010308ACAC /* Assets.xcassets */,
+			);
+			sourceTree = "<group>";
+		};
+		AB2A2A8EF37F856709AF89A5 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				18EF349313BAD8336678EF20 /* Dashboard.swift */,
+				687383CE52EC8F56B81BFB8C /* History.swift */,
+				57B94E75045453ED0C5A8075 /* Wattch.swift */,
+			);
+			name = App;
+			path = App;
+			sourceTree = "<group>";
+		};
+		AE54E8D9D82ABEFA600B65CF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				BBD62B58C21E69531DF38B12 /* Wattch.app */,
+				B65CC9E4FA5A9AADE737A3CB /* WattchWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B3F8131D404D45C2220CB60B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				72CA0B053E5BA585D35F768A /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		EF0D8EDEFCC93162C646E99D /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				03011CD02AF267558FB1909A /* Battery.swift */,
+				D1F16A6597AC2C5A06D312CA /* Reader.swift */,
+			);
+			name = Shared;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0D0E8D4508ECD2B9FB0ECE68 /* Wattch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6874134B1AE1A523D402362A /* Build configuration list for PBXNativeTarget "Wattch" */;
+			buildPhases = (
+				E02BC30917C662501EA691CD /* Sources */,
+				BC579D5124B4A40CB7418FEA /* Frameworks */,
+				7944F92EABFA9F98A59A257C /* Resources */,
+				AE3267A90B9A9A632942884F /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D58059A02FA3A41A25751D4C /* PBXTargetDependency */,
+			);
+			name = Wattch;
+			productName = Wattch;
+			productReference = BBD62B58C21E69531DF38B12 /* Wattch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		BC5E64C62B5CA42A75E96198 /* WattchWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3F88F8ED20565BE0CC169F12 /* Build configuration list for PBXNativeTarget "WattchWidget" */;
+			buildPhases = (
+				86DEF08BF9074B799B478F84 /* Sources */,
+				4052EC3471622410AA7B05F5 /* Frameworks */,
+				14B55887297E7E253682608C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WattchWidget;
+			productName = WattchWidget;
+			productReference = B65CC9E4FA5A9AADE737A3CB /* WattchWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F6378EC7E8C6C0AB26288590 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = B38A5CC1B99978651A3ED593 /* Build configuration list for PBXProject "Wattch" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 817B2C1343BFE9CC809A4BF1;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = AE54E8D9D82ABEFA600B65CF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0D0E8D4508ECD2B9FB0ECE68 /* Wattch */,
+				BC5E64C62B5CA42A75E96198 /* WattchWidget */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		14B55887297E7E253682608C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7944F92EABFA9F98A59A257C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				129E1C2F8A41EDC53236A166 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		86DEF08BF9074B799B478F84 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E6D44F8A07F6989739FBD223 /* Battery.swift in Sources */,
+				CA8F156F0EF0AA4D8363919F /* Reader.swift in Sources */,
+				9F79B0F708C9A922E9EA013C /* WattchWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E02BC30917C662501EA691CD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BD58E39AB6FAAA4ED797C1DB /* Battery.swift in Sources */,
+				6EBB5B6F838BADD116C7E639 /* Reader.swift in Sources */,
+				B007C42C99571ADA88EF9A83 /* Dashboard.swift in Sources */,
+				4CB72946001292A925753B11 /* History.swift in Sources */,
+				833A2BFFE5F410A89DFC611B /* Wattch.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D58059A02FA3A41A25751D4C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = WattchWidget;
+			target = BC5E64C62B5CA42A75E96198 /* WattchWidget */;
+			targetProxy = F15D9E2006D70FD9AF633A88 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		106165F3CC610DE3A048727D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widget/WattchWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.matthews65537.Wattch.Widget;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		3107023DDAF14453B086186E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Widget/WattchWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Widget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.matthews65537.Wattch.Widget;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4A0F95FFCE14505D76D827A8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.matthews65537.Wattch;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7DC09198985FF218D2A1CE2C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.matthews65537.Wattch;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AE1A88F36C4C0F9EF395C6FE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		DD208F397E8C6FEEC91D83F8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3F88F8ED20565BE0CC169F12 /* Build configuration list for PBXNativeTarget "WattchWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				106165F3CC610DE3A048727D /* Release */,
+				3107023DDAF14453B086186E /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6874134B1AE1A523D402362A /* Build configuration list for PBXNativeTarget "Wattch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4A0F95FFCE14505D76D827A8 /* Release */,
+				7DC09198985FF218D2A1CE2C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B38A5CC1B99978651A3ED593 /* Build configuration list for PBXProject "Wattch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AE1A88F36C4C0F9EF395C6FE /* Debug */,
+				DD208F397E8C6FEEC91D83F8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F6378EC7E8C6C0AB26288590 /* Project object */;
+}

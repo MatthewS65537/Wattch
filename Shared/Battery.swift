@@ -1,0 +1,77 @@
+import Foundation
+
+struct Battery {
+    enum State: String {
+        case draining = "On battery"
+        case charging = "Charging"
+        case plugged = "Not charging"
+        case full = "Full"
+        case unknown = "Status unavailable"
+    }
+
+    let state: State
+    let percent: Int?
+    let minutes: Int?
+    let watts: Double?
+
+    init(current: Int?, maximum: Int?, onAC: Bool?, charging: Bool?, charged: Bool?,
+         emptyMinutes: Int?, fullMinutes: Int?, millivolts: Int? = nil, milliamps: Int64? = nil) {
+        if let current, let maximum, maximum > 0, (0...maximum).contains(current) {
+            percent = Int(100 * Double(current) / Double(maximum))
+        } else {
+            percent = nil
+        }
+
+        switch (onAC, charging) {
+        case (false, _): state = .draining
+        case (true, true): state = .charging
+        case (true, false): state = charged == true || percent == 100 ? .full : .plugged
+        default: state = .unknown
+        }
+        let estimate = state == .draining ? emptyMinutes : state == .charging ? fullMinutes : nil
+        minutes = estimate.flatMap { (1..<65535).contains($0) ? $0 : nil }
+
+        guard let millivolts, (5_000...25_000).contains(millivolts),
+              let milliamps, (-30_000...30_000).contains(milliamps),
+              milliamps < 0 ? [.draining, .plugged, .full].contains(state) : state == .charging,
+              milliamps != 0 else {
+            watts = nil
+            return
+        }
+        let magnitude = Double(millivolts) * Double(abs(milliamps)) / 1_000_000
+        watts = (0.05...250).contains(magnitude) ? magnitude : nil
+    }
+
+    var level: String { percent.map { "\($0)%" } ?? "—" }
+    var symbol: String {
+        if state == .charging { return "battery.100percent.bolt" }
+        return "battery.\(((percent ?? 0) + 12) / 25 * 25)percent"
+    }
+    var rateLabel: String {
+        if state == .charging { return "Charge rate" }
+        return state == .draining || watts != nil ? "Battery draw" : "Battery flow"
+    }
+    var estimateLabel: String {
+        switch state {
+        case .charging: return "Est. time to full"
+        case .draining: return "Est. time left"
+        default: return "Power source"
+        }
+    }
+    var duration: String {
+        if state == .plugged || state == .full { return "Adapter" }
+        guard let minutes else { return "—" }
+        return [minutes / 60 > 0 ? "\(minutes / 60)h" : nil,
+                minutes % 60 > 0 ? "\(minutes % 60)m" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+    var rate: String {
+        guard let watts else { return "—" }
+        return watts.formatted(.number.precision(.fractionLength(watts < 10 ? 1 : 0))) + " W"
+    }
+    var summary: String {
+        var fields = [percent.map { "\($0) percent" } ?? "Level unavailable", state.rawValue]
+        if let minutes { fields.append("\(estimateLabel): \(minutes) minutes") }
+        if watts != nil { fields.append("\(rateLabel): \(rate)") }
+        return fields.joined(separator: ", ")
+    }
+}
