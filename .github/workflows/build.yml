@@ -1,5 +1,7 @@
-name: macOS build
-on: [push]
+name: Wattch verification
+on:
+  push:
+    branches: [build/watt11-verify]
 
 permissions:
   contents: read
@@ -10,6 +12,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          git rev-parse HEAD
+          sw_vers
+          uname -m
+          xcodebuild -version
       - name: Check readings and history
         run: |
           swiftc Shared/Battery.swift Shared/Details.swift Shared/Preferences.swift App/History.swift App/PowerMetrics.swift Tests/main.swift -o "$RUNNER_TEMP/check"
@@ -17,4 +26,80 @@ jobs:
       - name: Compile Wattch and embedded widget
         run: |
           xcodebuild -project Wattch.xcodeproj -scheme Wattch -configuration Release \
-            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+      - name: Package and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/stage"
+          mkdir "$stage"
+          cp LICENSE "$stage/"
+          app="$stage/Wattch.app"
+          ditto "$RUNNER_TEMP/dd/Build/Products/Release/Wattch.app" "$app"
+          codesign --force --sign - --entitlements Widget/WattchWidget.entitlements "$app/Contents/PlugIns/WattchWidget.appex"
+          codesign --force --sign - "$app"
+          ln -s /Applications "$stage/Applications"
+          image=Wattch-test-universal.dmg
+          hdiutil create -srcfolder "$stage" -volname Wattch -fs HFS+ -format UDZO "$image"
+          hdiutil verify "$image"
+          mount="$RUNNER_TEMP/check-volume"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+          trap 'hdiutil detach "$mount"' EXIT
+          test "$(readlink "$mount/Applications")" = /Applications
+          app="$mount/Wattch.app"
+          widget="$app/Contents/PlugIns/WattchWidget.appex"
+          for bundle in "$widget" "$app"; do
+            codesign --verify --deep --strict --verbose=2 "$bundle"
+            plist="$bundle/Contents/Info.plist"
+            plutil -lint "$plist"
+            plutil -extract CFBundleIdentifier raw "$plist"
+            exe="$bundle/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
+            test -x "$exe"
+            lipo -archs "$exe"
+            lipo "$exe" -verify_arch arm64 x86_64
+            xcrun vtool -show-build "$exe"
+          done
+          codesign -d --entitlements :- "$widget"
+          ditto "$app" "$RUNNER_TEMP/Wattch.app"
+          hdiutil detach "$mount"
+          trap - EXIT
+          "$RUNNER_TEMP/Wattch.app/Contents/MacOS/Wattch" &
+          pid=$!
+          sleep 10
+          ps -p "$pid" -o pid,etime,rss,comm
+          kill "$pid"
+          shasum -a 256 "$image"
+      - name: Native views and sampling
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path("App/SettingsView.swift")
+          s.write_text(s.read_text().replace("private var page = 0", "private var page = UserDefaults.standard.integer(forKey: \"previewPage\")"))
+          d=Path("App/Dashboard.swift")
+          d.write_text(d.read_text().replace("private struct ModeSlider","struct ModeSlider").replace('private var healthPage = false','private var healthPage = UserDefaults.standard.bool(forKey: "showHealth")').replace('var controller: EnergyCounter?', '''if UserDefaults.standard.bool(forKey: "previewEnergy") {
+                          display = DisplayReading(label: "Display backlight", value: "4.7 W")
+                          return
+                      }
+                      var controller: EnergyCounter?'''))
+          p=Path("App/Activity.swift")
+          p.write_text(p.read_text().replace('if let recent = Self.recent', '''if UserDefaults.standard.bool(forKey: "previewEnergy") {
+                      status = "CPU estimate"
+                      signals = "GPU 1.4 W"
+                      rates = [AppRate(id: 1, name: "Safari", icon: NSWorkspace.shared.icon(forFile: "/Applications/Safari.app"), value: format(1.4), helpers: 3),
+                               AppRate(id: 2, name: "Preview", icon: NSWorkspace.shared.icon(forFile: "/System/Applications/Preview.app"), value: format(0.45), helpers: 1)]
+                      return
+                  }
+                  if let recent = Self.recent'''))
+          p.write_text(p.read_text().replace('if let recent = Self.recent', 'let began = Date(); print("activity started"); if let recent = Self.recent').replace('rates = recent.rates','rates = recent.rates; print("cache seconds",Date().timeIntervalSince(began),rates.count)').replace('Self.recent = rates.isEmpty','print("fresh seconds",Date().timeIntervalSince(began),rates.count,status); Self.recent = rates.isEmpty'))
+          PY
+          swiftc -parse-as-library Shared/*.swift App/{Activity,Dashboard,History,SettingsView,PowerMetrics}.swift Preview.swift -o "$RUNNER_TEMP/Preview"
+          "$RUNNER_TEMP/Preview"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Wattch
+          path: |
+            Wattch-test-universal.dmg
+            *.png
+          retention-days: 2
