@@ -7,6 +7,8 @@ Open **⋯ → Wattch Settings… → Updates**. Checks are off by default. **Ch
 
 The updater signature is separate from Apple signing. These builds are ad hoc, **not** Developer ID signed or notarized. macOS can block installation or launch. Do not remove quarantine or disable Gatekeeper. Build locally from reviewed source if necessary. A trusted initial installation matters: never trust a key supplied by an unverified download.
 
+For local ad hoc builds, pass `WATTCH_ADHOC_ENTITLEMENTS=App/AdHoc.entitlements` alongside `CODE_SIGN_IDENTITY=-`. Without a Team ID, hardened runtime can reject the embedded Sparkle framework even when `codesign --verify` succeeds. This exception relaxes library validation for the host app only. Omit it for Developer ID builds and sign the app and framework with the same team.
+
 ## Prepare a release on a trusted Mac
 
 Use a clean checkout of the reviewed commit with Xcode 16+, Python 3.9+ and GitHub CLI. Only the maintainer performs these steps. The build script does not publish, tag, change credentials or upload anything.

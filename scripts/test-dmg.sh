@@ -23,8 +23,8 @@ for bundle in "$widget" "$app"; do
     plutil -lint "$plist"
     plutil -extract CFBundleIdentifier raw "$plist"
     exe="$bundle/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
-    lipo -archs "$exe"
-    lipo "$exe" -verify_arch arm64 x86_64
+    archs=$(lipo -archs "$exe")
+    [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
 done
 test -z "$(plutil -extract SUPublicEDKey raw "$plist")"
 plutil -extract WattchVersion raw "$plist"

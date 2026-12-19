@@ -105,6 +105,7 @@ def main():
         marketing, _, suffix = label.partition("-")
         subprocess.run(common + ["-configuration", "Release", "-destination", "generic/platform=macOS",
                        "ARCHS=arm64 x86_64", "ONLY_ACTIVE_ARCH=NO", "CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual",
+                       "WATTCH_ADHOC_ENTITLEMENTS=App/AdHoc.entitlements",
                        f"MARKETING_VERSION={marketing}", f"CURRENT_PROJECT_VERSION={args.build}",
                        f"WATTCH_SUFFIX={'-' + suffix if suffix else ''}", f"WATTCH_UPDATE_PUBLIC_KEY={key}",
                        "-quiet", "build"], check=True)
@@ -115,7 +116,8 @@ def main():
             if info["CFBundleVersion"] != str(args.build) or info["CFBundleShortVersionString"] != marketing:
                 raise SystemExit("Unexpected bundle version")
             binary = bundle / "Contents/MacOS" / info["CFBundleExecutable"]
-            subprocess.run(["lipo", binary, "-verify_arch", "arm64", "x86_64"], check=True)
+            if not {"arm64", "x86_64"}.issubset(subprocess.check_output(["lipo", "-archs", binary], text=True).split()):
+                raise SystemExit(f"Missing universal architecture: {binary}")
             linked = "Sparkle.framework" in subprocess.check_output(["otool", "-L", binary], text=True)
             if linked != (bundle == app):
                 raise SystemExit("Sparkle must only be linked by the app")

@@ -26,7 +26,7 @@ jobs:
           xcodebuild -project Wattch.xcodeproj -scheme Wattch -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
             -onlyUsePackageVersionsFromResolvedFile ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- WATTCH_ADHOC_ENTITLEMENTS=App/AdHoc.entitlements build
       - name: Package and smoke-test manual-update build
         run: bash scripts/test-dmg.sh "$RUNNER_TEMP/dd"
       - name: Check opt-in settings in a separate preview app
