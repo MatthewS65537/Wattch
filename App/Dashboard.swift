@@ -8,8 +8,12 @@ struct PanelColors {
     var text: Color { Color(white: dark ? 1 : 0.06) }
     var detail: Color { increased ? text : Color(white: dark ? 0.79 : 0.32) }
     var track: Color { Color(white: dark ? 0.21 : 0.89) }
-    var selection: Color { Color(white: dark ? 0.08 : 1) }
-    var outline: Color { increased ? text : Color(white: dark ? 0.66 : 0.45) }
+    var selection: Color { Color(white: dark ? 0.36 : 1) }
+    var outline: Color { increased ? text : Color(white: dark ? 0.45 : 0.55) }
+    var data: Color {
+        if increased { return text }
+        return dark ? Color(red: 0.36, green: 0.89, blue: 0.81) : Color(red: 0, green: 0.39, blue: 0.36)
+    }
     var link: Color {
         if increased { return text }
         return dark ? Color(red: 0.45, green: 0.78, blue: 1) : Color(red: 0, green: 0.31, blue: 0.68)
@@ -89,8 +93,9 @@ struct Dashboard: View {
                 pageButton("Everyday", health: false)
                 pageButton("Battery Health", health: true)
             }
-            .padding(3)
-            .background(colors.track, in: RoundedRectangle(cornerRadius: 9))
+            .padding(2)
+            .background(colors.track, in: RoundedRectangle(cornerRadius: 7))
+            .padding(.bottom, 4)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Page")
             if healthPage {
@@ -110,12 +115,13 @@ struct Dashboard: View {
         } label: {
             Text(title)
                 .fontWeight(selected ? .semibold : .regular)
-                .frame(maxWidth: .infinity, minHeight: 24)
+                .frame(maxWidth: .infinity, minHeight: 22)
                 .contentShape(Rectangle())
                 .background {
                     if selected {
-                        RoundedRectangle(cornerRadius: 6).fill(colors.selection)
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(colors.outline, lineWidth: colors.increased ? 2 : 1))
+                        RoundedRectangle(cornerRadius: 5).fill(colors.selection)
+                            .shadow(color: .black.opacity(0.16), radius: 1, y: 0.5)
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(colors.outline, lineWidth: colors.increased ? 2 : 0))
                     }
                 }
         }
@@ -125,49 +131,36 @@ struct Dashboard: View {
 
     private func settingsLink(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).underline().foregroundStyle(colors.link)
-        }.buttonStyle(.plain)
+            Text(title).underline(colors.increased).foregroundStyle(colors.link)
+        }.buttonStyle(.link)
     }
 
     private var everyday: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let battery {
-                HStack(alignment: .firstTextBaseline) {
-                    metric(battery.approximateTime ?? (battery.minutes == nil ? battery.statusTime : battery.duration),
-                           battery.approximateTime != nil ? "At recent draw" :
-                            battery.minutes != nil ? (battery.state == .charging ? "Until full" : "Time left") :
-                            battery.onAdapter ? "Power adapter" : battery.state == .charging ? "Time to full pending" : "Battery status",
-                           size: 31, alignment: .leading)
-                    Spacer(minLength: 8)
-                    if let rate = battery.systemRate {
-                        metric(rate, "System draw", size: 31, alignment: .trailing)
-                            .help("\(battery.systemSource), not adapter rating or app power")
-                    } else if let watts = battery.watts, watts > 0 {
-                        metric(battery.rate, battery.rateLabel, size: 31, alignment: .trailing)
-                    } else {
-                        metric("—", "System draw", size: 31, alignment: .trailing)
-                    }
-                }
-                if battery.watts == nil {
-                    Text("Battery flow unavailable")
-                } else if battery.watts == 0 {
-                    Text("Battery idle · 0 W net").foregroundStyle(colors.detail)
-                } else if battery.systemWatts != nil {
-                    Text("\(battery.rateLabel) · \(battery.rate)").fontWeight(.medium)
-                }
+                liveReadings(battery)
                 if showChart, !history.samples.isEmpty {
-                    Trace(colors: colors, history: history, date: date).frame(height: 70)
+                    Trace(colors: colors, history: history, date: date).frame(height: 66)
                 }
             } else {
                 Text("No internal battery reported by macOS or the battery sensor.")
             }
-            HStack {
-                Label(display.label, systemImage: "display")
-                Spacer()
-                Text(display.value).monospacedDigit().foregroundStyle(colors.detail)
+            VStack(spacing: 2) {
+                if let battery {
+                    if let watts = battery.watts, watts > 0 {
+                        if battery.systemWatts != nil {
+                            powerRow("minus.plus.batteryblock", battery.rateLabel,
+                                     watts.formatted(.number.precision(.fractionLength(1))) + " W")
+                                .help(battery.source)
+                        }
+                    } else {
+                        powerRow("minus.plus.batteryblock", "Battery", battery.watts == nil ? "Unavailable" : "Idle")
+                            .help(battery.source)
+                    }
+                }
+                powerRow("display", display.label, display.value)
+                    .help("Built-in backlight or chip display controller only, not total panel power. " + display.diagnostics)
             }
-            .font(.callout)
-            .help("Built-in backlight or chip display controller only, not total panel power. " + display.diagnostics)
             .task {
                 var controller: EnergyCounter?
                 var attempted = false
@@ -184,12 +177,22 @@ struct Dashboard: View {
             if let message = action.message { Text(message).fixedSize(horizontal: false, vertical: true) }
             if showApps {
                 Divider()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("App energy").fontWeight(.semibold)
-                    Activity(colors: colors, details: details)
-                }
+                Activity(colors: colors, details: details)
             }
         }
+    }
+
+    private func powerRow(_ symbol: String, _ label: String, _ value: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(colors.detail).frame(width: 16).accessibilityHidden(true)
+            Text(label)
+            Spacer(minLength: 8)
+            let measured = value.hasSuffix(" W")
+            Text(value).monospacedDigit().fontWeight(measured ? .medium : .regular)
+                .foregroundStyle(measured ? colors.text : colors.detail)
+        }
+        .frame(minHeight: 20)
+        .accessibilityElement(children: .combine)
     }
 
     private var health: some View {
@@ -198,17 +201,17 @@ struct Dashboard: View {
                 if !stats.isEmpty {
                     VStack(spacing: 9) {
                         if stats.contains(.health), let percent = details?.capacityPercent {
-                            HStack(spacing: 16) {
+                            HStack(spacing: 14) {
                                 ZStack {
-                                    Circle().stroke(colors.outline, lineWidth: 2)
+                                    Circle().stroke(colors.track, lineWidth: 6)
                                     Circle().trim(from: 0, to: min(1, CGFloat(percent) / 100))
-                                        .stroke(colors.link, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                                        .stroke(colors.data, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                                         .rotationEffect(.degrees(-90))
-                                    Text("\(percent)%").font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                                    Text("\(percent)%").font(.system(size: 17, weight: .semibold)).monospacedDigit()
                                 }
-                                .frame(width: 78, height: 78)
-                                .padding(4)
-                                VStack(alignment: .leading, spacing: 5) {
+                                .frame(width: 58, height: 58)
+                                .padding(3)
+                                VStack(alignment: .leading, spacing: 2) {
                                     Text("Maximum capacity").font(.headline)
                                     Text(details?.reportedHealth == nil ? "Full charge vs. design" : "Compared with new")
                                         .font(.callout).foregroundStyle(colors.detail)
@@ -234,12 +237,12 @@ struct Dashboard: View {
                                 }
                                 if maximum > 0, let amount = capacity(stat) {
                                     GeometryReader { proxy in
-                                        Capsule().fill(colors.selection).overlay(alignment: .leading) {
-                                            Capsule().fill(colors.link)
+                                        Capsule().fill(colors.track).overlay(alignment: .leading) {
+                                            Capsule().fill(colors.data)
                                                 .frame(width: proxy.size.width * CGFloat(amount) / CGFloat(maximum))
                                         }
                                     }
-                                    .frame(height: 5)
+                                    .frame(height: 4)
                                     .accessibilityHidden(true)
                                 }
                             }
@@ -247,23 +250,40 @@ struct Dashboard: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    .padding(12)
-                    .background(colors.track, in: RoundedRectangle(cornerRadius: 12))
                 } else {
                     settingsLink("Choose battery details…", action: openSettings)
                 }
-                Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
-                    .font(.callout).foregroundStyle(colors.detail).textSelection(.enabled)
+                if let voltage = details?.millivolts {
+                    HStack {
+                        Text("Voltage")
+                        Spacer()
+                        Text(String(format: "%.2f V", Double(voltage) / 1000))
+                            .monospacedDigit().fontWeight(.medium).textSelection(.enabled)
+                    }
+                    .help(battery.source)
+                    .accessibilityElement(children: .combine)
+                }
             } else {
                 Text("No internal battery reported.")
             }
             Divider()
-            Label("Optimized Battery Charging", systemImage: "bolt.circle").font(.headline)
-            Text(details?.optimizedStatus ?? "Not reported")
-            Text("macOS can delay a full charge to reduce battery aging. Check whether it’s enabled in Battery Settings.")
-                .font(.callout).foregroundStyle(colors.detail).fixedSize(horizontal: false, vertical: true)
-            settingsLink("Open Battery Settings…", action: PowerMode.openSettings)
+            VStack(alignment: .leading, spacing: 6) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) { chargingStatus }
+                    VStack(alignment: .leading, spacing: 4) { chargingStatus }
+                }
+                Text("macOS can delay a full charge to reduce battery aging. Check whether it’s enabled in Battery Settings.")
+                    .font(.callout).foregroundStyle(colors.detail).fixedSize(horizontal: false, vertical: true)
+                settingsLink("Open Battery Settings…", action: PowerMode.openSettings)
+            }
         }
+    }
+
+    @ViewBuilder private var chargingStatus: some View {
+        Text("Optimized Battery Charging").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+        let known = details?.optimizedEngaged != nil
+        Text(details?.optimizedStatus ?? "Not reported").fontWeight(known ? .medium : .regular)
+            .foregroundStyle(known ? colors.text : colors.detail)
     }
 
     private func capacity(_ stat: Stat) -> Int? {
@@ -276,7 +296,7 @@ struct Dashboard: View {
     }
 
     private var modeControls: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Text("Power mode").fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
             let choices = PowerMode.choices.filter { profile?.command($0) != nil || $0.shortcut != nil || $0 == mode }
             if choices.count > 1 {
@@ -295,7 +315,7 @@ struct Dashboard: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             if let battery {
                 Image(systemName: battery.symbol).accessibilityHidden(true)
                 Text(battery.level).fontWeight(.semibold)
@@ -331,7 +351,7 @@ struct Dashboard: View {
                 Button("Quit Wattch") { NSApp.terminate(nil) }.keyboardShortcut("q")
             } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 17))
-                    .frame(width: 28, height: 28)
+                    .frame(width: 28, height: 28, alignment: .trailing)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -375,19 +395,39 @@ struct Dashboard: View {
         return (value, help)
     }
 
-    private func metric(_ value: String, _ label: String, size: CGFloat, alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 4) {
-            Text(styled(value, size: size))
-                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
-            Text(label)
+    private func liveReadings(_ battery: Battery) -> some View {
+        let time = battery.approximateTime ?? (battery.minutes == nil ? battery.statusTime : battery.duration)
+        let timeLabel = battery.approximateTime != nil ? "At recent draw" :
+            battery.minutes != nil ? (battery.state == .charging ? "Until full" : "Time left") :
+            battery.onAdapter ? "Power adapter" : battery.state == .charging ? "Time to full pending" : "Battery status"
+        let hasTime = battery.approximateTime != nil || battery.minutes != nil
+        let useBattery = battery.systemWatts == nil && (battery.watts ?? 0) > 0
+        let rate = useBattery ? battery.rate : battery.systemRate ?? "—"
+        let rateLabel = useBattery ? battery.rateLabel : "System draw"
+        return VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(styled(time, size: hasTime ? 34 : 22))
+                Spacer(minLength: 8)
+                Text(styled(rate, size: 22))
+                    .foregroundStyle(rate == "—" ? colors.detail : colors.text)
+                    .help(useBattery ? battery.source : "\(battery.systemSource), not adapter rating or app power")
+            }
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+            HStack {
+                Text(timeLabel)
+                Spacer()
+                Text(rateLabel)
+            }
+            .font(.callout).foregroundStyle(colors.detail)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(timeLabel), \(time). \(rateLabel), \(rate)")
     }
 
     private func styled(_ value: String, size: CGFloat) -> AttributedString {
         var text = AttributedString(value)
         text.font = Font.system(size: size, weight: .medium)
-        guard value.first?.isNumber == true else { return text }
+        guard value.first?.isNumber == true || value.hasPrefix("≈") || value.hasPrefix("<") else { return text }
         for unit in ["h", "m", "W"] {
             if let range = text.range(of: unit) {
                 text[range].font = Font.system(size: (size * 0.62).rounded(), weight: .medium)
@@ -416,45 +456,46 @@ struct ModeSlider: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let inset: CGFloat = 32
+            let inset: CGFloat = choices.count == 2 ? 32 : 24
             let width = max(1, proxy.size.width - 2 * inset)
             let spacing = width / CGFloat(choices.count - 1)
             let current = mode.flatMap { choices.firstIndex(of: $0) }
             let position = drag ?? current.map { CGFloat($0) * spacing }
-            let ink = colors.link
+            let ink = colors.increased ? colors.text : Color(nsColor: .controlAccentColor)
             let logicalX: (CGFloat) -> CGFloat = { x in
                 min(width, max(0, (direction == .rightToLeft ? proxy.size.width - x : x) - inset))
             }
             ZStack(alignment: .topLeading) {
-                Capsule().fill(colors.outline).frame(width: width, height: 5)
-                    .offset(x: inset, y: 12)
+                Capsule().fill(colors.outline).frame(width: width, height: 4)
+                    .offset(x: inset, y: 11)
                 if let position {
-                    Capsule().fill(ink).frame(width: position, height: 5)
-                        .offset(x: inset, y: 12)
+                    Capsule().fill(ink).frame(width: position, height: 4)
+                        .offset(x: inset, y: 11)
                 }
                 ForEach(choices.indices, id: \.self) { index in
                     let choice = choices[index]
                     let x = CGFloat(index) * spacing
                     let active = position.map { Int(($0 / spacing).rounded()) == index } ?? false
                     Circle().fill(x <= (position ?? -1) ? ink : colors.outline)
-                        .frame(width: 9, height: 9).offset(x: inset + x - 4.5, y: 10)
+                        .frame(width: 6, height: 6).offset(x: inset + x - 3, y: 10)
                     Text(choice == .low ? "Low" : choice == .high ? "High" : "Automatic")
                         .font(.callout.weight(active ? .semibold : .regular))
                         .foregroundStyle(active ? colors.text : colors.detail)
-                        .frame(width: 88).offset(x: inset + x - 44, y: 30)
+                        .frame(width: 88).offset(x: inset + x - 44, y: 28)
                 }
                 if let position {
                     Circle().fill(.white)
-                        .overlay(Circle().strokeBorder(ink, lineWidth: 3))
+                        .overlay(Circle().strokeBorder(Color.black.opacity(colors.increased ? 1 : 0.32),
+                                                       lineWidth: colors.increased ? 2 : 1))
                         .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
-                        .frame(width: 22, height: 22)
+                        .frame(width: 20, height: 20)
                         .background {
                             if focused && keyboard {
                                 Circle().stroke(ink.opacity(colors.increased ? 1 : 0.45), lineWidth: 3)
-                                    .frame(width: 30, height: 30)
+                                    .frame(width: 26, height: 26)
                             }
                         }
-                        .offset(x: inset + position - 11, y: 3.5)
+                        .offset(x: inset + position - 10, y: 3)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -468,7 +509,7 @@ struct ModeSlider: View {
                     select(target)
                 })
         }
-        .frame(height: 48)
+        .frame(height: 46)
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -499,84 +540,67 @@ private struct Trace: View {
     let history: History
     let date: Date
 
-    private var ink: Color {
-        if colors.increased { return colors.text }
-        return colors.dark ? Color(red: 0.36, green: 0.89, blue: 0.81)
-                               : Color(red: 0, green: 0.39, blue: 0.36)
-    }
-
     var body: some View {
+        let ink = colors.data
         let peak = history.peak
-        let scale = max(10, ceil(peak / 10) * 10)
+        let scale = max(10, ceil(peak * 1.2 / 10) * 10)
         let count = history.samples.count
-        HStack(alignment: .top, spacing: 8) {
-            VStack(spacing: 7) {
-                Canvas { context, size in
-                    var grid = Path()
-                    for row in 0...1 {
-                        let y = 4 + (size.height - 8) * CGFloat(row) / 2
-                        grid.move(to: CGPoint(x: 0, y: y))
-                        grid.addLine(to: CGPoint(x: size.width, y: y))
-                    }
-                    context.stroke(grid, with: .color(colors.text.opacity(0.12)),
-                                   style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    var baseline = Path()
-                    baseline.move(to: CGPoint(x: 0, y: size.height - 4))
-                    baseline.addLine(to: CGPoint(x: size.width, y: size.height - 4))
-                    context.stroke(baseline, with: .color(colors.text.opacity(0.12)), lineWidth: 1)
+        VStack(spacing: 4) {
+            Canvas { context, size in
+                let label = context.resolve(Text("\(Int(scale)) W").font(.system(size: 10, weight: .medium)))
+                context.draw(label, at: CGPoint(x: 0, y: 7), anchor: .leading)
+                var grid = Path()
+                grid.move(to: CGPoint(x: label.measure(in: size).width + 4, y: 7))
+                grid.addLine(to: CGPoint(x: size.width, y: 7))
+                context.stroke(grid, with: .color(colors.text.opacity(0.12)),
+                               style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                var baseline = Path()
+                baseline.move(to: CGPoint(x: 0, y: size.height - 4))
+                baseline.addLine(to: CGPoint(x: size.width, y: size.height - 4))
+                context.stroke(baseline, with: .color(colors.text.opacity(0.12)), lineWidth: 1)
 
-                    func point(_ sample: History.Sample) -> CGPoint {
-                        CGPoint(x: 4 + (size.width - 8) * (1 - date.timeIntervalSince(sample.date) / History.window),
-                                y: 4 + (size.height - 8) * (1 - sample.watts / scale))
-                    }
-                    var line = Path()
-                    var area = Path()
-                    var dots = Path()
-                    for run in history.runs {
-                        guard let first = run.first, let last = run.last else { continue }
-                        if run.count == 1 {
-                            let p = point(first)
-                            dots.addEllipse(in: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3))
-                            continue
-                        }
-                        let start = point(first)
-                        line.move(to: start)
-                        area.move(to: CGPoint(x: start.x, y: size.height - 4))
-                        area.addLine(to: start)
-                        for sample in run.dropFirst() {
-                            let p = point(sample)
-                            line.addLine(to: p)
-                            area.addLine(to: p)
-                        }
-                        area.addLine(to: CGPoint(x: point(last).x, y: size.height - 4))
-                        area.closeSubpath()
-                    }
-                    context.fill(area, with: .linearGradient(
-                        Gradient(colors: [ink.opacity(0.14), ink.opacity(0)]),
-                        startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                    context.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                    if let end = history.samples.last {
-                        let p = point(end)
-                        dots.addEllipse(in: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6))
-                    }
-                    context.fill(dots, with: .color(ink))
+                func point(_ sample: History.Sample) -> CGPoint {
+                    CGPoint(x: 4 + (size.width - 8) * (1 - date.timeIntervalSince(sample.date) / History.window),
+                            y: 7 + (size.height - 11) * (1 - sample.watts / scale))
                 }
-                .padding(.top, 7)
-                HStack {
-                    Text("15 min ago")
-                    Spacer()
-                    Text(history.label).fontWeight(.medium)
-                    Spacer()
-                    Text("Now")
+                var line = Path()
+                var area = Path()
+                var dots = Path()
+                for run in history.runs {
+                    guard let first = run.first, let last = run.last else { continue }
+                    if run.count == 1 {
+                        let p = point(first)
+                        dots.addEllipse(in: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3))
+                        continue
+                    }
+                    let start = point(first)
+                    line.move(to: start)
+                    area.move(to: CGPoint(x: start.x, y: size.height - 4))
+                    area.addLine(to: start)
+                    for sample in run.dropFirst() {
+                        let p = point(sample)
+                        line.addLine(to: p)
+                        area.addLine(to: p)
+                    }
+                    area.addLine(to: CGPoint(x: point(last).x, y: size.height - 4))
+                    area.closeSubpath()
                 }
+                context.fill(area, with: .color(ink.opacity(0.10)))
+                context.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: colors.increased ? 2 : 1.5, lineJoin: .round))
+                if let end = history.samples.last {
+                    let p = point(end)
+                    context.fill(Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(colors.surface))
+                    dots.addEllipse(in: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6))
+                }
+                context.fill(dots, with: .color(ink))
             }
-            VStack(alignment: .trailing) {
-                Text("\(Int(scale)) W")
+            HStack {
+                Text("15 min ago")
                 Spacer()
-                Text("0 W")
-            }.padding(.bottom, 14)
+                Text("Now")
+            }
         }
-        .font(.system(size: 12))
+        .font(.system(size: 11))
         .foregroundStyle(colors.detail)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count == 0 ? "No power readings" :

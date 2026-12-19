@@ -214,11 +214,11 @@ struct Activity: View {
     let details: Details?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text(status)
+                Text("App energy").font(.headline).foregroundStyle(colors.text)
                 Button { showingInfo.toggle() } label: {
-                    Image(systemName: "info.circle").frame(width: 18, height: 18)
+                    Image(systemName: "info.circle").font(.body).frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("About app energy")
@@ -229,27 +229,39 @@ struct Activity: View {
                         .foregroundStyle(colors.text).background(colors.surface.ignoresSafeArea())
                 }
                 Spacer(minLength: 0)
-                Text(signals)
+                if !rates.isEmpty {
+                    Text(status)
+                    if !signals.isEmpty { Spacer(minLength: 4) }
+                }
+                Text(signals).monospacedDigit()
             }
             .font(.callout).foregroundStyle(colors.detail)
-            ForEach(rates) { rate in
-                HStack(spacing: 8) {
-                    Group {
-                        if let icon = rate.icon {
-                            Image(nsImage: icon).resizable().interpolation(.high)
-                        } else {
-                            Image(systemName: "app.dashed")
+            VStack(alignment: .leading, spacing: 2) {
+                if rates.isEmpty {
+                    Text(status).foregroundStyle(colors.detail)
+                }
+                ForEach(rates) { rate in
+                    HStack(spacing: 8) {
+                        Group {
+                            if let icon = rate.icon {
+                                Image(nsImage: icon).resizable().interpolation(.high)
+                            } else {
+                                Image(systemName: "app.dashed")
+                            }
+                        }.frame(width: 16, height: 16).accessibilityHidden(true)
+                        Text(rate.name).lineLimit(1)
+                        if rate.helpers > 0 {
+                            Text(rate.helpers == 1 ? "1 helper" : "\(rate.helpers) helpers")
+                                .font(.caption).foregroundStyle(colors.detail).fixedSize()
                         }
-                    }.frame(width: 16, height: 16).accessibilityHidden(true)
-                    Text(rate.name).lineLimit(1)
-                    if rate.helpers > 0 {
-                        Text(rate.helpers == 1 ? "1 helper" : "\(rate.helpers) helpers")
-                            .font(.caption).foregroundStyle(colors.detail).fixedSize()
+                        Spacer(minLength: 0)
+                        Text(rate.value).monospacedDigit().fontWeight(.medium).fixedSize()
                     }
-                    Spacer(minLength: 0)
-                    Text(rate.value).monospacedDigit().fontWeight(.medium).fixedSize()
-                }.accessibilityElement(children: .combine)
+                    .frame(minHeight: 20)
+                    .accessibilityElement(children: .combine)
+                }
             }
+            .frame(minHeight: 64, alignment: .top)
         }
         .font(.system(size: 13))
         .onDisappear {

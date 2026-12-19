@@ -44,6 +44,8 @@ Then check **System Settings → Battery → Battery Health**.
 
 ## Reading the popover
 
+The menu bar battery turns red at 20% or below while discharging. Otherwise it uses yellow for macOS Low Power Mode, green for active charging and a neutral fill for ordinary use. The bolt means charging; a plug means attached but not charging.
+
 **Everyday** shows live power, history, power mode and app energy. **Battery Health** collects your selected detail and capacity rows. The optimized charging status uses the power source’s `Optimized Battery Charging Engaged` flag. An inactive hold does not mean the feature is disabled. An absent flag stays unknown; check the actual setting with **Open Battery Settings…**. Wattch does not change charging policy.
 
 - **System draw** is the `AppleSmartBattery` → `PowerTelemetryData.SystemLoad` reading in mW divided by 1,000. A missing or invalid value (including zero) falls back to the SMC `PSTR` sensor in watts. Neither is a wall meter, battery flow or the charger's rated output. **System watts** in Settings uses this same source, not net battery flow. Missing system readings show a dash. Use **… → Copy Power Diagnostics** to copy the current readings locally, without serial numbers or process lists.
