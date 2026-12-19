@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>WattchVersion</key>
+    <string>$(MARKETING_VERSION)$(WATTCH_SUFFIX)</string>
+    <key>SUFeedURL</key>
+    <string>https://raw.githubusercontent.com/MatthewS65537/Wattch/updates/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>$(WATTCH_UPDATE_PUBLIC_KEY)</string>
+    <key>SUEnableAutomaticChecks</key>
+    <false/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <false/>
+    <key>SUAllowsPackageUpdates</key>
+    <false/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>
+    <key>SURequireSignedFeed</key>
+    <true/>
+    <key>SURequireFeedBundleIdentifier</key>
+    <true/>
+    <key>SUAllowsKeyRotationBeforeExtraction</key>
+    <false/>
+</dict>
+</plist>

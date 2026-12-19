@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		114F83BB57204687A4871231 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 114F83BB57204687A4871232 /* Sparkle */; };
+		114F83BB57204687A4871234 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 114F83BB57204687A4871235 /* Updates.swift */; };
+		114F83BB57204687A4871236 /* Release.swift in Sources */ = {isa = PBXBuildFile; fileRef = 114F83BB57204687A4871237 /* Release.swift */; };
 		129E1C2F8A41EDC53236A166 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 724893176DCCA7010308ACAC /* Assets.xcassets */; };
 		20E0AA21EA4DEA66212D4F28 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DC110A7A270F55AE9332E806 /* Cocoa.framework */; };
 		34FE8F340F640E61FE87579B /* WattchWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B65CC9E4FA5A9AADE737A3CB /* WattchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -52,6 +55,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		114F83BB57204687A4871235 /* Updates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updates.swift; sourceTree = "<group>"; };
+		114F83BB57204687A4871237 /* Release.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Release.swift; sourceTree = "<group>"; };
 		03011CD02AF267558FB1909A /* Battery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Battery.swift; sourceTree = "<group>"; };
 		18EF349313BAD8336678EF20 /* Dashboard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		332A7A9E22FB7EFA974A1879 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -85,6 +90,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				60C893E22747052CD997771B /* Cocoa.framework in Frameworks */,
+				114F83BB57204687A4871231 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -131,6 +137,8 @@
 				3639712870B680977C67D8AD /* PowerMetrics.swift */,
 				C53754D658286343137C2B5A /* Activity.swift */,
 				E4B7191BF035C60181A2764B /* SettingsView.swift */,
+				114F83BB57204687A4871235 /* Updates.swift */,
+				114F83BB57204687A4871237 /* Release.swift */,
 			);
 			name = App;
 			path = App;
@@ -183,6 +191,7 @@
 				D58059A02FA3A41A25751D4C /* PBXTargetDependency */,
 			);
 			name = Wattch;
+			packageProductDependencies = (114F83BB57204687A4871232 /* Sparkle */, );
 			productName = Wattch;
 			productReference = BBD62B58C21E69531DF38B12 /* Wattch.app */;
 			productType = "com.apple.product-type.application";
@@ -222,6 +231,7 @@
 				Base,
 			);
 			mainGroup = 817B2C1343BFE9CC809A4BF1;
+			packageReferences = (114F83BB57204687A4871233 /* Sparkle */, );
 			minimizedProjectReferenceProxies = 0;
 			preferredProjectObjectVersion = 100;
 			productRefGroup = AE54E8D9D82ABEFA600B65CF /* Products */;
@@ -278,6 +288,8 @@
 				BB338C5678ACDA09DE69D534 /* Details.swift in Sources */,
 				A834B31806EBBD8C8859D7B3 /* Preferences.swift in Sources */,
 				F5D3C27EF0FA72654B3B2068 /* SettingsView.swift in Sources */,
+				114F83BB57204687A4871234 /* Updates.swift in Sources */,
+				114F83BB57204687A4871236 /* Release.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -292,6 +304,22 @@
 		};
 /* End PBXTargetDependency section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		114F83BB57204687A4871233 /* Sparkle */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {kind = exactVersion; version = 2.11.0; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		114F83BB57204687A4871232 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 114F83BB57204687A4871233 /* Sparkle */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+
 /* Begin XCBuildConfiguration section */
 		106165F3CC610DE3A048727D /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -299,7 +327,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Widget/WattchWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Widget/Info.plist;
@@ -319,7 +347,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = Widget/WattchWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Widget/Info.plist;
@@ -339,9 +367,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				WATTCH_SUFFIX = "-alpha.2";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
@@ -359,9 +389,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				WATTCH_SUFFIX = "-alpha.2";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";

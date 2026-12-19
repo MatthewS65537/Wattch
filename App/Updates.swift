@@ -1,0 +1,127 @@
+import Sparkle
+import SwiftUI
+
+@MainActor
+final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
+    static let shared = Updates()
+    static let releases = URL(string: "https://github.com/MatthewS65537/Wattch/releases")!
+    let version = Bundle.main.object(forInfoDictionaryKey: "WattchVersion") as? String ?? "Development"
+    private var controller: SPUStandardUpdaterController?
+    private var timer: Timer?
+    private let defaults = UserDefaults.standard
+    @Published private(set) var ready = true
+    @Published private(set) var status = ""
+    @Published private(set) var lastCheck: Date?
+    @Published var previews = UserDefaults.standard.bool(forKey: "includePreviews") {
+        didSet {
+            defaults.set(previews, forKey: "includePreviews")
+            status = ""
+        }
+    }
+    var verified: Bool { controller != nil }
+    var automatic: Bool {
+        get { controller?.updater.automaticallyChecksForUpdates ?? defaults.bool(forKey: "SUEnableAutomaticChecks") }
+        set {
+            objectWillChange.send()
+            if let controller {
+                controller.updater.automaticallyChecksForUpdates = newValue
+            } else {
+                defaults.set(newValue, forKey: "SUEnableAutomaticChecks")
+                schedule()
+            }
+        }
+    }
+
+    func start() {
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String,
+              Data(base64Encoded: key)?.count == 32 else {
+            lastCheck = defaults.object(forKey: "lastReleaseCheck") as? Date
+            schedule()
+            return
+        }
+        let sparkle = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        controller = sparkle
+        sparkle.updater.publisher(for: \.canCheckForUpdates).assign(to: &$ready)
+        sparkle.updater.publisher(for: \.lastUpdateCheckDate).assign(to: &$lastCheck)
+    }
+
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        previews ? ["preview"] : []
+    }
+
+    private func schedule() {
+        timer?.invalidate()
+        guard automatic else { return }
+        let delay = max(5, 86400 + (lastCheck ?? .distantPast).timeIntervalSinceNow)
+        timer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
+            Task { @MainActor in
+                if self.automatic { self.check(background: true) }
+            }
+        }
+        timer?.tolerance = min(600, delay / 10)
+    }
+
+    func check(background: Bool = false) {
+        guard ready else { return }
+        if let controller {
+            controller.checkForUpdates(nil)
+            return
+        }
+        ready = false
+        status = "Checking GitHub…"
+        Task {
+            defer {
+                ready = true
+                lastCheck = Date()
+                defaults.set(lastCheck, forKey: "lastReleaseCheck")
+                schedule()
+            }
+            do {
+                let url = URL(string: "https://api.github.com/repos/MatthewS65537/Wattch/releases?per_page=100")!
+                let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 20))
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                let releases = try JSONDecoder().decode([Release].self, from: data)
+                guard let tag = Release.newest(in: releases, after: version, previews: previews) else {
+                    status = "No newer matching release found."
+                    return
+                }
+                status = "Wattch \(tag) is available."
+                if background && automatic && defaults.string(forKey: "announcedRelease") != tag {
+                    defaults.set(tag, forKey: "announcedRelease")
+                    let alert = NSAlert()
+                    alert.messageText = status
+                    alert.informativeText = "This build can only open GitHub Releases. No files have been downloaded."
+                    alert.addButton(withTitle: "View Releases")
+                    alert.addButton(withTitle: "Later")
+                    if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(Self.releases) }
+                }
+            } catch {
+                status = "Couldn’t check GitHub. Try again later or open Releases."
+            }
+        }
+    }
+}
+
+struct UpdateSettings: View {
+    @ObservedObject private var updates = Updates.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Wattch \(updates.version)", systemImage: "arrow.triangle.2.circlepath").font(.headline)
+            Toggle("Check automatically each day", isOn: $updates.automatic)
+            Toggle("Include prereleases", isOn: $updates.previews)
+                .disabled(!updates.ready)
+            Text(updates.verified
+                 ? "Sparkle verifies updates from GitHub and asks before installing and restarting Wattch."
+                 : "This build has no update key. Wattch checks GitHub for newer versions, but you’ll need to install them manually.")
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Check for Updates…") { updates.check() }.disabled(!updates.ready)
+                Link("GitHub Releases", destination: Updates.releases)
+            }
+            if !updates.status.isEmpty { Text(updates.status).fixedSize(horizontal: false, vertical: true) }
+            Text(updates.lastCheck.map { "Last check: " + $0.formatted() } ?? "Not checked yet")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}

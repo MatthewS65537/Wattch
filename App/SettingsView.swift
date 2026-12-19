@@ -14,6 +14,7 @@ struct SettingsView: View {
             Picker("Settings", selection: $page) {
                 Text("Display").tag(0)
                 Text("Power modes").tag(1)
+                Text("Updates").tag(2)
             }.labelsHidden().pickerStyle(.segmented)
             if page == 0 {
                 section("Menu bar", icon: "menubar.rectangle") {
@@ -35,6 +36,8 @@ struct SettingsView: View {
                 section("Capacity (mAh)", icon: "battery.100percent") {
                     ForEach(Stat.capacities) { StatToggle(stat: $0) }
                 }
+            } else if page == 2 {
+                UpdateSettings()
             } else {
                 Label("Run your own shortcuts", systemImage: "bolt.circle").font(.headline)
                 Text("Wattch asks for administrator approval to change the active power profile on supported Macs. Enter a trusted shortcut name below to override a mode, or leave it blank.")

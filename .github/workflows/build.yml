@@ -10,6 +10,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check release ordering
+        run: |
+          swiftc App/Release.swift Tests/Updates/main.swift -o "$RUNNER_TEMP/updates"
+          "$RUNNER_TEMP/updates"
       - name: Check readings and history
         run: |
           swiftc Shared/Battery.swift Shared/Details.swift Shared/Preferences.swift App/History.swift App/PowerMetrics.swift Tests/main.swift -o "$RUNNER_TEMP/check"

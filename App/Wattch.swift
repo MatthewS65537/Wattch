@@ -36,6 +36,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         defaults.register(defaults: Preference.defaults)
+        Updates.shared.start()
         preferences = Preference.snapshot(defaults)
         item.button?.target = self
         item.button?.action = #selector(toggle)
