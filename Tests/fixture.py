@@ -2,6 +2,7 @@ from pathlib import Path
 
 d = Path("App/Dashboard.swift")
 d.write_text(d.read_text().replace("private var healthPage = false", 'private var healthPage = UserDefaults.standard.bool(forKey: "showHealth")')
+             .replace("contrast == .increased", 'contrast == .increased || UserDefaults.standard.bool(forKey: "fixtureContrast")')
              .replace("var controller: EnergyCounter?", '''if UserDefaults.standard.bool(forKey: "preview") {
                     display = DisplayReading(label: "Display backlight", value: "6.4 W")
                     return
