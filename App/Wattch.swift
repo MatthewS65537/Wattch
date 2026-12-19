@@ -27,7 +27,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     private var reading = false
     private var repeatRead = false
     private var generation = 0
-    private var lastSymbol: String?
+    private var lastIcon: StatusBattery?
     private var lastSummary: String?
     private var needsDetails = true
     private var profile: Details?
@@ -43,7 +43,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         item.button?.action = #selector(statusClick)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.imagePosition = .imageLeading
-        item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        item.button?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
         render()
 
         notifications = IOPSNotificationCreateRunLoopSource({ _ in
@@ -178,19 +178,17 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
 
     private func render() {
         guard let button = item.button else { return }
-        let symbol = battery?.symbol ?? "battery.0percent"
-        let plug = battery?.onAdapter == true
-        if lastSymbol != symbol + "\(plug)" {
-            button.image = Self.icon(symbol, plug: plug)
-            lastSymbol = symbol + "\(plug)"
+        let icon = StatusBattery(level: battery?.percent, state: battery?.state ?? .unknown,
+                                 digits: preferences[Preference.menuPercent] == true)
+        if lastIcon != icon {
+            button.image = icon.image
+            lastIcon = icon
         }
-        let title = battery?.menuTitle(percent: preferences[Preference.menuPercent] == true,
-                                       time: preferences[Preference.menuTime] == true,
-                                       power: preferences[Preference.menuWatts] == true) ?? "—"
-        if button.title != title {
-            button.title = title
-            button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
-        }
+        let title = battery?.compactTitle(time: preferences[Preference.menuTime] == true,
+                                          power: preferences[Preference.menuWatts] == true) ?? ""
+        if button.title != title { button.title = title }
+        let position: NSControl.ImagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        if button.imagePosition != position { button.imagePosition = position }
         let summary = "Wattch, " + (battery?.summary ?? "Battery unavailable")
         if summary != lastSummary {
             button.setAccessibilityLabel(summary)
@@ -209,23 +207,6 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
                   showApps: preferences[Preference.apps] == true) { [weak self] in
             self?.openSettings()
         }
-    }
-
-    private static func icon(_ name: String, plug: Bool) -> NSImage? {
-        guard let battery = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
-        guard plug, let adapter = NSImage(systemSymbolName: "powerplug.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold)) else { return battery }
-        let size = NSSize(width: battery.size.width + adapter.size.width + 2,
-                          height: max(battery.size.height, adapter.size.height))
-        let image = NSImage(size: size, flipped: false) { _ in
-            battery.draw(at: NSPoint(x: 0, y: (size.height - battery.size.height) / 2),
-                         from: .zero, operation: .sourceOver, fraction: 1)
-            adapter.draw(at: NSPoint(x: battery.size.width + 2, y: (size.height - adapter.size.height) / 2),
-                         from: .zero, operation: .sourceOver, fraction: 1)
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 
     @objc private func openSettings() {
@@ -343,5 +324,79 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     func popoverDidClose(_ notification: Notification) {
         popover = nil
         schedule()
+    }
+}
+
+extension Battery {
+    func compactTitle(time: Bool, power: Bool) -> String {
+        let estimate = clock ?? approximateTime ?? (awaitingTime || state == .charging ? "…" : nil)
+        let rate = systemWatts.map { $0.formatted(.number.precision(.fractionLength($0 < 10 ? 1 : 0))) + "W" }
+        return [time ? estimate : nil, power ? rate ?? "—W" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+struct StatusBattery: Equatable {
+    let level: Int?
+    let state: Battery.State
+    let digits: Bool
+
+    var image: NSImage {
+        let attached = state == .charging || state == .plugged || state == .full
+        let width: CGFloat = (digits ? 28 : 22) + (digits && attached ? 7 : 0)
+        return NSImage(size: NSSize(width: width + 3, height: 18), flipped: false) { _ in
+            let ink = NSColor(srgbRed: 0.04, green: 0.08, blue: 0.12, alpha: 1)
+            let tint: NSColor
+            switch state {
+            case .charging, .full: tint = NSColor(srgbRed: 0.33, green: 0.94, blue: 0.59, alpha: 1)
+            case .plugged: tint = NSColor(srgbRed: 0.55, green: 0.75, blue: 1, alpha: 1)
+            case .draining where (level ?? 100) <= 20: tint = NSColor(srgbRed: 1, green: 0.46, blue: 0.41, alpha: 1)
+            default: tint = NSColor(srgbRed: 0.29, green: 0.85, blue: 0.86, alpha: 1)
+            }
+            let body = NSRect(x: 0.5, y: 1, width: width - 1, height: 16)
+            let shell = NSBezierPath(roundedRect: body, xRadius: 4, yRadius: 4)
+            let cap = NSBezierPath(roundedRect: NSRect(x: width - 2, y: 6, width: 4.5, height: 6), xRadius: 2, yRadius: 2)
+            ink.setFill()
+            cap.fill()
+            NSColor.white.setStroke()
+            cap.stroke()
+            shell.fill()
+            shell.stroke()
+            NSGraphicsContext.saveGraphicsState()
+            let inside = body.insetBy(dx: 1.5, dy: 1.5)
+            NSBezierPath(roundedRect: inside, xRadius: 2.5, yRadius: 2.5).addClip()
+            let low = state == .draining && (level ?? 100) <= 20
+            (low ? NSColor(srgbRed: 1, green: 0.79, blue: 0.77, alpha: 1) : NSColor(white: 0.87, alpha: 1)).setFill()
+            inside.fill()
+            tint.setFill()
+            if let level {
+                NSRect(x: inside.minX, y: inside.minY, width: inside.width * CGFloat(level) / 100, height: inside.height).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            if digits || level == nil {
+                let label = NSAttributedString(string: level.map(String.init) ?? "—", attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .bold), .foregroundColor: ink
+                ])
+                label.draw(at: NSPoint(x: (width - label.size().width - (attached ? 8 : 0)) / 2,
+                                       y: (18 - label.size().height) / 2))
+            }
+            if attached {
+                let x = digits || level == nil ? width - 6.5 : width / 2
+                ink.setFill()
+                if state == .charging {
+                    let bolt = NSBezierPath()
+                    bolt.move(to: NSPoint(x: x + 2, y: 15))
+                    for (dx, y) in [(-3, 8), (0, 8), (-2, 3), (3, 10), (0, 10)] {
+                        bolt.line(to: NSPoint(x: x + CGFloat(dx), y: CGFloat(y)))
+                    }
+                    bolt.close()
+                    bolt.fill()
+                } else {
+                    NSBezierPath(roundedRect: NSRect(x: x - 3, y: 6, width: 6, height: 5), xRadius: 2, yRadius: 2).fill()
+                    for dx in [-2, 1] { NSRect(x: x + CGFloat(dx), y: 10, width: 1, height: 4).fill() }
+                    NSRect(x: x - 1, y: 4, width: 2, height: 3).fill()
+                }
+            }
+            return true
+        }
     }
 }

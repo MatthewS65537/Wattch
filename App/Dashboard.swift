@@ -282,7 +282,7 @@ struct Dashboard: View {
             }
             let choices = PowerMode.choices.filter { profile?.command($0) != nil || $0.shortcut != nil || $0 == mode }
             if choices.count > 1 {
-                ModeSlider(colors: colors, choices: choices, mode: mode) { target in
+                ModeSlider(colors: colors, choices: choices, mode: requested ?? mode) { target in
                     guard mode != target, !action.busy else { return }
                     shortcut = target.shortcut ?? ""
                     pendingProfile = profile
@@ -422,65 +422,83 @@ struct Dashboard: View {
     }
 }
 
-private struct ModeSlider: View {
+struct ModeSlider: View {
     let colors: PanelColors
     let choices: [PowerMode]
     let mode: PowerMode?
     let select: (PowerMode) -> Void
-    @GestureState private var drag: PowerMode?
-    @FocusState private var focused: PowerMode?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var drag: CGFloat?
     @Environment(\.layoutDirection) private var direction
-    @Namespace private var track
+    @Environment(\.isEnabled) private var enabled
+
+    private func step(_ delta: Int) {
+        guard enabled, let mode, let current = choices.firstIndex(of: mode),
+              choices.indices.contains(current + delta) else { return }
+        select(choices[current + delta])
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(choices, id: \.self) { choice in
-                let selected = (drag ?? mode) == choice
-                Button { select(choice) } label: {
+        GeometryReader { proxy in
+            let inset: CGFloat = 32
+            let width = max(1, proxy.size.width - 2 * inset)
+            let spacing = width / CGFloat(choices.count - 1)
+            let current = mode.flatMap { choices.firstIndex(of: $0) }
+            let position = drag ?? current.map { CGFloat($0) * spacing }
+            let ink = colors.link
+            let logicalX: (CGFloat) -> CGFloat = { x in
+                min(width, max(0, (direction == .rightToLeft ? proxy.size.width - x : x) - inset))
+            }
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(colors.outline).frame(width: width, height: 5)
+                    .offset(x: inset, y: 12)
+                if let position {
+                    Capsule().fill(ink).frame(width: position, height: 5)
+                        .offset(x: inset, y: 12)
+                }
+                ForEach(choices.indices, id: \.self) { index in
+                    let choice = choices[index]
+                    let x = CGFloat(index) * spacing
+                    let active = position.map { Int(($0 / spacing).rounded()) == index } ?? false
+                    Circle().fill(x <= (position ?? -1) ? ink : colors.outline)
+                        .frame(width: 9, height: 9).offset(x: inset + x - 4.5, y: 10)
                     Text(choice == .low ? "Low" : choice == .high ? "High" : "Automatic")
-                        .fontWeight(selected ? .semibold : .regular)
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                        .background {
-                            if selected {
-                                Capsule().fill(colors.selection)
-                                    .overlay(Capsule().strokeBorder(colors.outline, lineWidth: colors.increased ? 2 : 1))
-                                    .matchedGeometryEffect(id: "thumb", in: track)
-                            }
-                        }
+                        .font(.callout.weight(active ? .semibold : .regular))
+                        .foregroundStyle(active ? colors.text : colors.detail)
+                        .frame(width: 88).offset(x: inset + x - 44, y: 30)
                 }
-                .buttonStyle(.plain)
-                .focused($focused, equals: choice)
-                .onMoveCommand { move in
-                    guard move == .left || move == .right,
-                          let index = choices.firstIndex(of: choice) else { return }
-                    let forward = (move == .right) == (direction == .leftToRight)
-                    let next = index + (forward ? 1 : -1)
-                    if choices.indices.contains(next) { focused = choices[next] }
+                if let position {
+                    Circle().fill(.white)
+                        .overlay(Circle().strokeBorder(ink, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                        .frame(width: 22, height: 22).offset(x: inset + position - 11, y: 3.5)
                 }
-                .accessibilityLabel(choice.rawValue)
-                .accessibilityAddTraits(mode == choice ? .isSelected : [])
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($drag) { value, state, _ in state = logicalX(value.location.x) }
+                .onEnded { value in
+                    guard enabled, let target = PowerMode.snap(logicalX(value.location.x), width: width, choices: choices),
+                          target != mode else { return }
+                    select(target)
+                })
+        }
+        .frame(height: 48)
+        .focusable()
+        .onMoveCommand { move in
+            switch move {
+            case .left: step(direction == .leftToRight ? -1 : 1)
+            case .right: step(direction == .leftToRight ? 1 : -1)
+            case .up: step(1)
+            case .down: step(-1)
+            default: break
             }
         }
-        .overlay {
-            GeometryReader { proxy in
-                let width = proxy.size.width
-                let snap: (CGFloat) -> PowerMode? = { x in
-                    PowerMode.snap(direction == .rightToLeft ? width - x : x, width: width, choices: choices)
-                }
-                Color.clear.contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .updating($drag) { value, state, _ in state = snap(value.location.x) }
-                        .onEnded { value in
-                            if let target = snap(value.location.x) { select(target) }
-                        })
-            }.accessibilityHidden(true)
-        }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: drag ?? mode)
-        .padding(3)
-        .background(colors.track, in: Capsule())
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("Everyday.PowerModeSlider")
         .accessibilityLabel("Power mode")
+        .accessibilityValue(mode?.rawValue ?? "Checking mode")
+        .accessibilityAdjustableAction { step($0 == .increment ? 1 : -1) }
     }
 }
 

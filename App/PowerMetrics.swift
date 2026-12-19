@@ -30,7 +30,7 @@ enum PowerMode: String {
     static func snap(_ x: CGFloat, width: CGFloat, choices: [Self]) -> Self? {
         guard width > 0, !choices.isEmpty, x.isFinite else { return nil }
         let fraction = min(1, max(0, x / width))
-        return choices[min(choices.count - 1, Int(fraction * CGFloat(choices.count)))]
+        return choices[Int((fraction * CGFloat(choices.count - 1)).rounded())]
     }
 
     static func detect(lowPower: Bool, liveSettings: String) -> Self {
