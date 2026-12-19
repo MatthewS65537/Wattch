@@ -8,4 +8,4 @@ Planning stage. There is no code, build, or release yet, and nothing here should
 
 ## License
 
-No license has been chosen yet. Until one is added, the default copyright rules apply and the contents of this repository are not licensed for reuse.
+Wattch is released under the [MIT License](LICENSE). It is provided "as is", without warranty of any kind.
