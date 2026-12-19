@@ -26,8 +26,9 @@ jobs:
           xcodebuild -project Wattch.xcodeproj -scheme Wattch -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
             -onlyUsePackageVersionsFromResolvedFile ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
-      - name: Package and smoke-test manual-update build
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- WATTCH_ADHOC_ENTITLEMENTS=App/AdHoc.entitlements \
+            WATTCH_UPDATE_PUBLIC_KEY='S224JOinIayk/jk5TO3klM0/zvyMNkw9+fOlLqEVoGQ=' build
+      - name: Package and smoke-test ad hoc build
         run: bash scripts/test-dmg.sh "$RUNNER_TEMP/dd"
       - name: Check opt-in settings in a separate preview app
         run: |
@@ -35,16 +36,23 @@ jobs:
           preview="$RUNNER_TEMP/Preview.app/Contents"
           mkdir -p "$preview/MacOS"
           cp "$products/Wattch.app/Contents/Info.plist" "$preview/"
+          plutil -replace SUPublicEDKey -string '' "$preview/Info.plist"
           plutil -replace CFBundleIdentifier -string com.matthews65537.Wattch.Preview "$preview/Info.plist"
           swiftc -parse-as-library -F "$products" -Xlinker -rpath -Xlinker "$products" \
             App/Release.swift App/Updates.swift Tests/Updates/Preview.swift -o "$preview/MacOS/Wattch"
           "$preview/MacOS/Wattch"
+      - name: Render native contrast fixtures
+        run: |
+          products="$RUNNER_TEMP/dd/Build/Products/Release"
+          python3 Tests/fixture.py
+          swiftc -parse-as-library -F "$products" -Xlinker -rpath -Xlinker "$products" \
+            Shared/*.swift App/{Activity,Dashboard,History,SettingsView,PowerMetrics,Release,Updates}.swift Tests/Panel.swift -o "$RUNNER_TEMP/Panel"
+          "$RUNNER_TEMP/Panel"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Wattch-test
           path: |
             Wattch-test-universal.dmg
-            updates.png
+            *.png
           retention-days: 2
-      - name: Verify universal package with disposable signing key
-        run: python3 scripts/release.py 0.1.0-alpha.3 3 "$RUNNER_TEMP/test-package" --first --self-test

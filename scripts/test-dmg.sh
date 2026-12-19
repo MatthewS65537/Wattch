@@ -23,10 +23,13 @@ for bundle in "$widget" "$app"; do
     plutil -lint "$plist"
     plutil -extract CFBundleIdentifier raw "$plist"
     exe="$bundle/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
-    lipo -archs "$exe"
-    lipo "$exe" -verify_arch arm64 x86_64
+    archs=$(lipo -archs "$exe")
+    [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
 done
-test -z "$(plutil -extract SUPublicEDKey raw "$plist")"
+test "$(plutil -extract SUPublicEDKey raw "$plist")" = 'S224JOinIayk/jk5TO3klM0/zvyMNkw9+fOlLqEVoGQ='
+test "$(plutil -extract SURequireSignedFeed raw "$plist")" = true
+test "$(plutil -extract SUVerifyUpdateBeforeExtraction raw "$plist")" = true
+plutil -extract SUFeedURL raw "$plist"
 plutil -extract WattchVersion raw "$plist"
 ditto "$app" "$work/Wattch.app"
 hdiutil detach "$mount"
@@ -35,5 +38,6 @@ trap - EXIT
 pid=$!
 sleep 10
 ps -p "$pid" -o pid,etime,rss,comm
+lsof -p "$pid" | grep Sparkle.framework
 kill "$pid"
 shasum -a 256 "$image"
