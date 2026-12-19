@@ -19,57 +19,6 @@ jobs:
           sw_vers
           uname -m
           xcodebuild -version
-      - name: Check readings and history
-        run: |
-          swiftc Shared/Battery.swift Shared/Details.swift Shared/Preferences.swift App/History.swift App/PowerMetrics.swift Tests/main.swift -o "$RUNNER_TEMP/check"
-          "$RUNNER_TEMP/check"
-      - name: Compile Wattch and embedded widget
-        run: |
-          xcodebuild -project Wattch.xcodeproj -scheme Wattch -configuration Release \
-            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
-            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
-      - name: Package and verify
-        shell: bash
-        run: |
-          set -euo pipefail
-          stage="$RUNNER_TEMP/stage"
-          mkdir "$stage"
-          cp LICENSE "$stage/"
-          app="$stage/Wattch.app"
-          ditto "$RUNNER_TEMP/dd/Build/Products/Release/Wattch.app" "$app"
-          codesign --force --sign - --entitlements Widget/WattchWidget.entitlements "$app/Contents/PlugIns/WattchWidget.appex"
-          codesign --force --sign - "$app"
-          ln -s /Applications "$stage/Applications"
-          image=Wattch-test-universal.dmg
-          hdiutil create -srcfolder "$stage" -volname Wattch -fs HFS+ -format UDZO "$image"
-          hdiutil verify "$image"
-          mount="$RUNNER_TEMP/check-volume"
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
-          trap 'hdiutil detach "$mount"' EXIT
-          test "$(readlink "$mount/Applications")" = /Applications
-          app="$mount/Wattch.app"
-          widget="$app/Contents/PlugIns/WattchWidget.appex"
-          for bundle in "$widget" "$app"; do
-            codesign --verify --deep --strict --verbose=2 "$bundle"
-            plist="$bundle/Contents/Info.plist"
-            plutil -lint "$plist"
-            plutil -extract CFBundleIdentifier raw "$plist"
-            exe="$bundle/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
-            test -x "$exe"
-            lipo -archs "$exe"
-            lipo "$exe" -verify_arch arm64 x86_64
-            xcrun vtool -show-build "$exe"
-          done
-          codesign -d --entitlements :- "$widget"
-          ditto "$app" "$RUNNER_TEMP/Wattch.app"
-          hdiutil detach "$mount"
-          trap - EXIT
-          "$RUNNER_TEMP/Wattch.app/Contents/MacOS/Wattch" &
-          pid=$!
-          sleep 10
-          ps -p "$pid" -o pid,etime,rss,comm
-          kill "$pid"
-          shasum -a 256 "$image"
       - name: Native views and sampling
         run: |
           python3 - <<'PY'

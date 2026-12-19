@@ -6,6 +6,8 @@ struct Preview {
     @MainActor static func main() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.regular)
+        NSApp.finishLaunching()
+        NSApp.activate(ignoringOtherApps: true)
         UserDefaults.standard.register(defaults: Preference.defaults)
         func spin(_ interval: Double) {
             RunLoop.main.run(until: Date().addingTimeInterval(interval))
@@ -36,10 +38,12 @@ struct Preview {
         }.frame(width: 330, height: 40))
         let test = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 330, height: 40), styleMask: [.titled], backing: .buffered, defer: false)
         test.contentView = slider
+        test.center()
         test.makeKeyAndOrderFront(nil)
         spin(0.3)
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat) {
-            test.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 20), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: test.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            print("window",test.isKeyWindow,NSApp.isActive,slider.bounds,slider.hitTest(NSPoint(x:x,y:20)) as Any)
+            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 20), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: test.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
             spin(0.08)
             print("slider",type.rawValue,requests)
         }
