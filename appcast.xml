@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Wattch</title>
+    <link>https://github.com/MatthewS65537/Wattch</link>
+    <description>No updates available for Wattch 0.1.0-alpha.2 (build 2).</description>
+    <sparkle:bundleIdentifier>com.matthews65537.Wattch</sparkle:bundleIdentifier>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: qjoFP1bWBJQP3YsdvgnJrJKgB5pzVsvdTUu7lV/q9OqGQuwnkz6mq5p0WqiLmv3mv9AdLcfBRd7zKGzQC1hnCA==
+length: 663
+-->
