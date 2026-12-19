@@ -37,3 +37,24 @@ precondition(history.samples.count == 1 && history.samples.first?.watts == 24)
 history.record(nil, at: start)
 precondition(history.samples.isEmpty)
 print("Battery states, estimates, power validation and bounded history passed")
+
+precondition(PowerMode.detect(lowPower: false, liveSettings: "Currently in use:\n powermode    2\n") == .high)
+precondition(PowerMode.detect(lowPower: true, liveSettings: "powermode 2") == .low)
+precondition(PowerMode.detect(lowPower: false, liveSettings: "powermode 0") == .automatic)
+precondition(PowerMode.detect(lowPower: false, liveSettings: "lowpowermode 1") == .low)
+for unknown in ["", "lowpowermode 0", "powermode 20", "powermode 2 corrupted", "otherpowermode 2"] {
+    precondition(PowerMode.detect(lowPower: false, liveSettings: unknown) == .unknown)
+}
+let baseline = CPUSample(pid: 12, start: 44, energy: 100, uptime: 1_000_000_000)
+let next = CPUSample(pid: 12, start: 44, energy: 6_000_000_100, uptime: 6_000_000_000)
+precondition(next.watts(since: baseline) == 1.2)
+for invalid in [
+    CPUSample(pid: 13, start: 44, energy: 1000, uptime: next.uptime),
+    CPUSample(pid: 12, start: 45, energy: 1000, uptime: next.uptime),
+    CPUSample(pid: 12, start: 44, energy: 90, uptime: next.uptime),
+    CPUSample(pid: 12, start: 44, energy: 1000, uptime: 22_000_000_000),
+    baseline
+] {
+    precondition(invalid.watts(since: baseline) == nil)
+}
+print("Live power mode and per-app CPU energy validation passed")

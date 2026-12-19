@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct Dashboard: View {
+    @State private var showActivity = false
+    @State private var mode: PowerMode?
+    @State private var modeRevision = 0
     let battery: Battery?
     let history: History
     let date: Date
@@ -19,6 +22,11 @@ struct Dashboard: View {
                     Text("Battery unavailable")
                 }
                 Spacer()
+                if let mode {
+                    Text(mode.rawValue).font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help("Current macOS power mode")
+                }
                 Menu {
                     Toggle("Show Percentage", isOn: Binding(
                         get: { !hidePercentage }, set: { configure(showWatts, !$0) }))
@@ -52,8 +60,17 @@ struct Dashboard: View {
                     metric(battery.rate, battery.rateLabel, size: 30, alignment: .trailing)
                         .help("Power entering or leaving the battery, not wall power. A dash means no reliable reading.")
                 }
-                Trace(samples: history.samples, date: date, unavailable: battery.watts == nil)
-                    .frame(height: 87)
+                Picker("Details", selection: $showActivity) {
+                    Text("Battery flow").tag(false)
+                    Text("Apps").tag(true)
+                }.pickerStyle(.segmented).labelsHidden()
+                Group {
+                    if showActivity {
+                        Activity()
+                    } else {
+                        Trace(samples: history.samples, date: date, unavailable: battery.watts == nil)
+                    }
+                }.frame(height: 92)
             } else {
                 Text("Wattch couldn’t read an internal battery.").foregroundStyle(.secondary)
             }
@@ -61,6 +78,15 @@ struct Dashboard: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .frame(width: 336)
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            modeRevision += 1
+        }
+        .onChange(of: battery?.state) { modeRevision += 1 }
+        .task(id: modeRevision) {
+            mode = nil
+            let value = await PowerMode.current()
+            if !Task.isCancelled { mode = value }
+        }
     }
 
     private func metric(_ value: String, _ label: String, size: CGFloat, alignment: HorizontalAlignment) -> some View {

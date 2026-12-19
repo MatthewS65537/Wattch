@@ -14,10 +14,12 @@
 		60C893E22747052CD997771B /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DC110A7A270F55AE9332E806 /* Cocoa.framework */; };
 		6EBB5B6F838BADD116C7E639 /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F16A6597AC2C5A06D312CA /* Reader.swift */; };
 		833A2BFFE5F410A89DFC611B /* Wattch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57B94E75045453ED0C5A8075 /* Wattch.swift */; };
+		91AFC83D37B177882FF4DE51 /* Activity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C53754D658286343137C2B5A /* Activity.swift */; };
 		9F79B0F708C9A922E9EA013C /* WattchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1E7BAC1802F6EF7DEF0CA1 /* WattchWidget.swift */; };
 		B007C42C99571ADA88EF9A83 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18EF349313BAD8336678EF20 /* Dashboard.swift */; };
 		BD58E39AB6FAAA4ED797C1DB /* Battery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03011CD02AF267558FB1909A /* Battery.swift */; };
 		CA8F156F0EF0AA4D8363919F /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F16A6597AC2C5A06D312CA /* Reader.swift */; };
+		CAFF50041FA88A172418D189 /* PowerMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3639712870B680977C67D8AD /* PowerMetrics.swift */; };
 		E6D44F8A07F6989739FBD223 /* Battery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03011CD02AF267558FB1909A /* Battery.swift */; };
 /* End PBXBuildFile section */
 
@@ -49,12 +51,14 @@
 		03011CD02AF267558FB1909A /* Battery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Battery.swift; sourceTree = "<group>"; };
 		18EF349313BAD8336678EF20 /* Dashboard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		332A7A9E22FB7EFA974A1879 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		3639712870B680977C67D8AD /* PowerMetrics.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PowerMetrics.swift; sourceTree = "<group>"; };
 		57B94E75045453ED0C5A8075 /* Wattch.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Wattch.swift; sourceTree = "<group>"; };
 		687383CE52EC8F56B81BFB8C /* History.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
 		724893176DCCA7010308ACAC /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AB3421CD27E71AD0A913B77E /* WattchWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = WattchWidget.entitlements; sourceTree = "<group>"; };
 		B65CC9E4FA5A9AADE737A3CB /* WattchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WattchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		BBD62B58C21E69531DF38B12 /* Wattch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wattch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C53754D658286343137C2B5A /* Activity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Activity.swift; sourceTree = "<group>"; };
 		CC1E7BAC1802F6EF7DEF0CA1 /* WattchWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WattchWidget.swift; sourceTree = "<group>"; };
 		D1F16A6597AC2C5A06D312CA /* Reader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Reader.swift; sourceTree = "<group>"; };
 		DC110A7A270F55AE9332E806 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
@@ -117,6 +121,8 @@
 				18EF349313BAD8336678EF20 /* Dashboard.swift */,
 				687383CE52EC8F56B81BFB8C /* History.swift */,
 				57B94E75045453ED0C5A8075 /* Wattch.swift */,
+				3639712870B680977C67D8AD /* PowerMetrics.swift */,
+				C53754D658286343137C2B5A /* Activity.swift */,
 			);
 			name = App;
 			path = App;
@@ -256,6 +262,8 @@
 				B007C42C99571ADA88EF9A83 /* Dashboard.swift in Sources */,
 				4CB72946001292A925753B11 /* History.swift in Sources */,
 				833A2BFFE5F410A89DFC611B /* Wattch.swift in Sources */,
+				CAFF50041FA88A172418D189 /* PowerMetrics.swift in Sources */,
+				91AFC83D37B177882FF4DE51 /* Activity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -315,7 +323,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
@@ -336,7 +343,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
