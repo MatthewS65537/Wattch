@@ -1,5 +1,26 @@
 import Foundation
 
+struct GPUEnergy {
+    private var last: (counter: Int64, unit: String, time: TimeInterval)?
+
+    mutating func watts(counter: Int64, unit: String, time: TimeInterval) -> Double? {
+        guard counter >= 0 else { last = nil; return nil }
+        defer { last = (counter, unit, time) }
+        guard let last, last.unit == unit, counter > last.counter,
+              (0.5...15).contains(time - last.time) else { return nil }
+        let scale: Double
+        switch unit {
+        case "nJ": scale = 1e-9
+        case "uJ", "µJ": scale = 1e-6
+        case "mJ": scale = 1e-3
+        case "J": scale = 1
+        default: return nil
+        }
+        let result = Double(counter - last.counter) * scale / (time - last.time)
+        return result <= 500 ? result : nil
+    }
+}
+
 enum PowerMode: String {
     case automatic = "Automatic"
     case high = "High Power"
@@ -19,6 +40,39 @@ enum PowerMode: String {
             }
         }
         return .unknown
+    }
+}
+
+struct ModeProfile: Equatable {
+    let battery: Bool
+    let high: Bool
+    let combined: Bool
+
+    init?(capabilities: String, live: String) {
+        let lines = capabilities.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        switch lines.first {
+        case "Capabilities for Battery Power:": battery = true
+        case "Capabilities for AC Power:": battery = false
+        default: return nil
+        }
+        func valid(_ key: String, values: [Substring]) -> Bool {
+            live.split(whereSeparator: \.isNewline).contains {
+                let pair = $0.split(whereSeparator: \.isWhitespace)
+                return pair.count == 2 && pair[0] == key && values.contains(pair[1])
+            }
+        }
+        combined = valid("powermode", values: ["0", "1", "2"])
+        high = combined && lines.contains("highpowermode")
+        guard lines.contains("lowpowermode"),
+              combined ? (high || lines.contains("powermode")) : valid("lowpowermode", values: ["0", "1"]) else { return nil }
+    }
+
+    var source: String { battery ? "battery" : "power adapter" }
+
+    func command(_ target: PowerMode) -> String? {
+        guard target != .unknown, target != .high || high else { return nil }
+        let value = target == .automatic ? 0 : target == .low ? 1 : 2
+        return "/usr/bin/pmset \(battery ? "-b" : "-c") \(combined ? "powermode" : "lowpowermode") \(value)"
     }
 }
 

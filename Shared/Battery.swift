@@ -15,10 +15,44 @@ struct Battery {
     let watts: Double?
     var source = "Battery sensor"
     var systemWatts: Double?
+    var systemSource = "PowerTelemetryData.SystemLoad"
+    var telemetryMW: Int?
+
+    var statusTime: String {
+        switch state {
+        case .full: return "Full"
+        case .plugged: return "Plugged in"
+        case .charging: return minutes == nil ? "Charging…" : "\(duration) until full"
+        case .draining: return minutes == nil ? "Estimating…" : "\(duration) left"
+        case .unknown: return "Status unavailable"
+        }
+    }
+
+    var systemRate: String? {
+        systemWatts.map { $0.formatted(.number.precision(.fractionLength(1))) + " W" }
+    }
+
+    func menuTitle(percent: Bool, time: Bool, power: Bool) -> String {
+        [percent ? level : nil, time ? statusTime : nil, power ? systemRate ?? "— W" : nil]
+            .compactMap { $0 }.joined(separator: "  ")
+    }
 
     static func systemLoad(_ milliwatts: Int?) -> Double? {
         guard let milliwatts, (100...500_000).contains(milliwatts) else { return nil }
         return Double(milliwatts) / 1_000
+    }
+
+    static func sensorWatts(type: String, bytes: [UInt8]) -> Double? {
+        let watts: Double
+        switch (type, bytes.count) {
+        case ("flt ", 4):
+            watts = Double(bytes.withUnsafeBytes { $0.loadUnaligned(as: Float.self) })
+        case ("sp78", 2), ("sp96", 2), ("sp87", 2):
+            let raw = Int16(bitPattern: UInt16(bytes[0]) << 8 | UInt16(bytes[1]))
+            watts = Double(raw) / (type == "sp78" ? 256 : type == "sp96" ? 64 : 128)
+        default: return nil
+        }
+        return watts.isFinite && watts > 0 && watts <= 500 ? watts : nil
     }
 
     static func signedCurrent(_ raw: Int64?) -> Int64? {
@@ -93,6 +127,7 @@ struct Battery {
     var summary: String {
         var fields = [percent.map { "\($0) percent" } ?? "Level unavailable", state.rawValue]
         if let minutes { fields.append("\(estimateLabel): \(minutes) minutes") }
+        if let systemRate { fields.append("System draw: \(systemRate)") }
         if watts != nil { fields.append("\(rateLabel): \(rate)") }
         return fields.joined(separator: ", ")
     }

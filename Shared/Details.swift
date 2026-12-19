@@ -4,12 +4,28 @@ struct Details: Equatable {
     var cycles: Int?
     var designCapacity: Int?
     var fullCapacity: Int?
+    var remainingCapacity: Int?
     var millivolts: Int?
     var health: String?
     var healthCondition: String?
     var temperature: Int?
     var adapterWatts: Int?
     var reportedHealth: Int?
+
+    static func ratedCapacity(_ value: Int?) -> Int? {
+        value.flatMap { (500...40_000).contains($0) ? $0 : nil }
+    }
+
+    static func remaining(_ numbers: [String: NSNumber]) -> Int? {
+        for (current, maximum) in [("AppleRawCurrentCapacity", "AppleRawMaxCapacity"),
+                                   ("CurrentCapacity", "MaxCapacity")] {
+            if let full = ratedCapacity(numbers[maximum]?.intValue),
+               let charge = numbers[current]?.intValue, (0...full).contains(charge) {
+                return charge
+            }
+        }
+        return nil
+    }
 
     static func profile(_ data: Data) -> Details? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
