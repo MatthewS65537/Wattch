@@ -23,4 +23,15 @@ jobs:
       - name: Compile Wattch and embedded widget
         run: |
           xcodebuild -project Wattch.xcodeproj -scheme Wattch -configuration Release \
-            -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            -onlyUsePackageVersionsFromResolvedFile ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
+      - name: Package and smoke-test manual-update build
+        run: bash scripts/test-dmg.sh "$RUNNER_TEMP/dd"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wattch-test
+          path: Wattch-test-universal.dmg
+          retention-days: 2
+      - name: Verify universal package with disposable signing key
+        run: python3 scripts/release.py 0.1.0-alpha.3 3 "$RUNNER_TEMP/test-package" --first --self-test

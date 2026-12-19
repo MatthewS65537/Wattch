@@ -14,16 +14,23 @@ struct Battery {
     let minutes: Int?
     let watts: Double?
     var source = "Battery sensor"
+    var currentSensor = "Battery"
     var systemWatts: Double?
     var systemSource = "PowerTelemetryData.SystemLoad"
     var telemetryMW: Int?
+    var remainingWh: Double?
+    var approximateTime: String?
+
+    var awaitingTime: Bool { state == .draining && minutes == nil }
 
     var statusTime: String {
         switch state {
         case .full: return "Full"
         case .plugged: return "Plugged in"
         case .charging: return minutes == nil ? "Charging…" : "\(duration) until full"
-        case .draining: return minutes == nil ? "Estimating…" : "\(duration) left"
+        case .draining:
+            if minutes != nil { return "\(duration) left" }
+            return approximateTime.map { "\($0) left" } ?? "Estimating…"
         case .unknown: return "Status unavailable"
         }
     }
@@ -129,6 +136,7 @@ struct Battery {
     var summary: String {
         var fields = [percent.map { "\($0) percent" } ?? "Level unavailable", state.rawValue]
         if let minutes { fields.append("\(estimateLabel): \(minutes) minutes") }
+        else if let approximateTime { fields.append("Time left at recent draw: \(approximateTime)") }
         if let systemRate { fields.append("System draw: \(systemRate)") }
         if watts != nil { fields.append("\(rateLabel): \(rate)") }
         return fields.joined(separator: ", ")

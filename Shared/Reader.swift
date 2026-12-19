@@ -22,9 +22,13 @@ enum Reader {
         let description = internalBattery()
         let values = description ?? [:]
         var keys = includeFlow ? flowKeys : []
+        if includeFlow, values[kIOPSPowerSourceStateKey] as? String != kIOPSACPowerValue,
+           !(1..<65535).contains(values[kIOPSTimeToEmptyKey] as? Int ?? 0) {
+            keys += ["AppleRawCurrentCapacity", "AppleRawMaxCapacity", "CurrentCapacity", "MaxCapacity", "NominalChargeCapacity"]
+        }
         if includeDetails { keys += detailKeys.filter { !keys.contains($0) } }
         if description == nil {
-            keys += ["BatteryInstalled", "CurrentCapacity", "MaxCapacity", "ExternalConnected", "IsCharging", "FullyCharged"]
+            keys += ["BatteryInstalled", "CurrentCapacity", "MaxCapacity", "ExternalConnected", "IsCharging", "FullyCharged"].filter { !keys.contains($0) }
         }
         let numbers = keys.isEmpty ? [:] : registry(keys)
         guard description != nil || (numbers["BatteryInstalled"]?.boolValue != false &&
@@ -55,6 +59,7 @@ enum Reader {
                 let candidate = reading(current)
                 guard candidate.watts != nil else { continue }
                 battery = candidate
+                battery.currentSensor = name
                 battery.source = "\(name) · \(current) mA"
                 break
             }
@@ -64,6 +69,9 @@ enum Reader {
                 battery.systemWatts = watts
                 battery.systemSource = "SMC PSTR"
             }
+        }
+        if battery.awaitingTime, let voltage {
+            battery.remainingWh = Details.remainingEnergy(numbers, percent: battery.percent, millivolts: voltage)
         }
         guard includeDetails else { return (battery, nil) }
         var adapter: Int?

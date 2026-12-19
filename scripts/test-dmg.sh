@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+
+work=$(mktemp -d)
+stage="$work/stage"
+mkdir "$stage"
+cp LICENSE "$stage/"
+cp "$(find "$1/SourcePackages/artifacts" -path '*/Sparkle/LICENSE' -print -quit)" "$stage/Sparkle-LICENSE"
+ditto "$1/Build/Products/Release/Wattch.app" "$stage/Wattch.app"
+ln -s /Applications "$stage/Applications"
+image=Wattch-test-universal.dmg
+hdiutil create -srcfolder "$stage" -volname Wattch -fs HFS+ -format UDZO "$image"
+hdiutil verify "$image"
+mount="$work/check-volume"
+hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+trap 'hdiutil detach "$mount"' EXIT
+test "$(readlink "$mount/Applications")" = /Applications
+app="$mount/Wattch.app"
+widget="$app/Contents/PlugIns/WattchWidget.appex"
+for bundle in "$widget" "$app"; do
+    codesign --verify --deep --strict --verbose=2 "$bundle"
+    plist="$bundle/Contents/Info.plist"
+    plutil -lint "$plist"
+    plutil -extract CFBundleIdentifier raw "$plist"
+    exe="$bundle/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
+    lipo -archs "$exe"
+    lipo "$exe" -verify_arch arm64 x86_64
+done
+test -z "$(plutil -extract SUPublicEDKey raw "$plist")"
+plutil -extract WattchVersion raw "$plist"
+ditto "$app" "$work/Wattch.app"
+hdiutil detach "$mount"
+trap - EXIT
+"$work/Wattch.app/Contents/MacOS/Wattch" &
+pid=$!
+sleep 10
+ps -p "$pid" -o pid,etime,rss,comm
+kill "$pid"
+shasum -a 256 "$image"
