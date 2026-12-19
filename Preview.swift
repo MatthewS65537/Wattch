@@ -6,8 +6,16 @@ struct Preview {
     @MainActor static func main() throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.regular)
-        NSApp.finishLaunching()
-        NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            NSApp.activate(ignoringOtherApps: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                do { try runTests() } catch { print(error); exit(1) }
+                exit(0)
+            }
+        }
+        NSApp.run()
+    }
+    @MainActor static func runTests() throws {
         UserDefaults.standard.register(defaults: Preference.defaults)
         func spin(_ interval: Double) {
             RunLoop.main.run(until: Date().addingTimeInterval(interval))
@@ -40,6 +48,7 @@ struct Preview {
         test.contentView = slider
         test.center()
         test.makeKeyAndOrderFront(nil)
+        test.makeKey()
         spin(0.3)
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat) {
             print("window",test.isKeyWindow,NSApp.isActive,slider.bounds,slider.hitTest(NSPoint(x:x,y:20)) as Any)
