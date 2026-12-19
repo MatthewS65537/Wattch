@@ -195,13 +195,51 @@ struct Dashboard: View {
             if let battery {
                 if !stats.isEmpty {
                     VStack(spacing: 9) {
-                        ForEach(stats) { stat in
+                        if stats.contains(.health), let percent = details?.capacityPercent {
+                            HStack(spacing: 16) {
+                                ZStack {
+                                    Circle().stroke(colors.outline, lineWidth: 2)
+                                    Circle().trim(from: 0, to: min(1, CGFloat(percent) / 100))
+                                        .stroke(colors.link, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                                        .rotationEffect(.degrees(-90))
+                                    Text("\(percent)%").font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                                }
+                                .frame(width: 78, height: 78)
+                                .padding(4)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text("Maximum capacity").font(.headline)
+                                    Text(details?.reportedHealth == nil ? "Full charge vs. design" : "Compared with new")
+                                        .font(.callout).foregroundStyle(colors.detail)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Maximum capacity")
+                            .accessibilityValue("\(percent)%")
+                            .help(reading(.health, battery: battery).help)
+                        }
+                        let rows = stats.filter { $0 != .health || details?.capacityPercent == nil }
+                        let maximum = [details?.remainingCapacity, details?.fullCapacity, details?.designCapacity]
+                            .compactMap { $0 }.max() ?? 0
+                        ForEach(rows) { stat in
                             let item = reading(stat, battery: battery)
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(stat == .health ? "Maximum capacity" : stat == .charger ? "Charger rating" : stat.title)
-                                Spacer()
-                                Text(item.value ?? "Not reported").fontWeight(.medium).monospacedDigit()
-                                    .multilineTextAlignment(.trailing)
+                            VStack(spacing: 5) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(stat == .health ? "Maximum capacity" : stat == .charger ? "Charger rating" : stat.title)
+                                    Spacer()
+                                    Text(item.value ?? "Not reported").fontWeight(.medium).monospacedDigit()
+                                        .multilineTextAlignment(.trailing)
+                                }
+                                if maximum > 0, let amount = capacity(stat) {
+                                    GeometryReader { proxy in
+                                        Capsule().fill(colors.selection).overlay(alignment: .leading) {
+                                            Capsule().fill(colors.link)
+                                                .frame(width: proxy.size.width * CGFloat(amount) / CGFloat(maximum))
+                                        }
+                                    }
+                                    .frame(height: 5)
+                                    .accessibilityHidden(true)
+                                }
                             }
                             .help(item.help)
                             .accessibilityElement(children: .combine)
@@ -223,6 +261,15 @@ struct Dashboard: View {
             Text("macOS can delay a full charge to reduce battery aging. Check whether it’s enabled in Battery Settings.")
                 .font(.callout).foregroundStyle(colors.detail).fixedSize(horizontal: false, vertical: true)
             settingsLink("Open Battery Settings…", action: PowerMode.openSettings)
+        }
+    }
+
+    private func capacity(_ stat: Stat) -> Int? {
+        switch stat {
+        case .remaining: return details?.remainingCapacity
+        case .fullCharge: return details?.fullCapacity
+        case .design: return details?.designCapacity
+        default: return nil
         }
     }
 

@@ -16,6 +16,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     private var notifications: CFRunLoopSource?
     private var timer: Timer?
     private var popover: NSPopover?
+    private var preparingMenu = false
     private var battery: Battery?
     private var details: Details?
     private var settings: NSWindow?
@@ -39,7 +40,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         Updates.shared.start()
         preferences = Preference.snapshot(defaults)
         item.button?.target = self
-        item.button?.action = #selector(toggle)
+        item.button?.action = #selector(statusClick)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.imagePosition = .imageLeading
         item.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         render()
@@ -226,7 +228,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         return image
     }
 
-    private func openSettings() {
+    @objc private func openSettings() {
         popover?.performClose(nil)
         if settings == nil {
             let host = NSHostingController(rootView: SettingsView())
@@ -248,7 +250,76 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         if notification.object as? NSWindow === settings { settings = nil }
     }
 
-    @objc private func toggle() {
+    @objc private func statusClick() {
+        guard let event = NSApp.currentEvent,
+              event.type == .rightMouseUp || (event.type == .leftMouseUp && event.modifierFlags.contains(.control)) else {
+            toggle()
+            return
+        }
+        guard !preparingMenu else { return }
+        popover?.close()
+        preparingMenu = true
+        Task {
+            defer { preparingMenu = false }
+            let mode = await PowerMode.current()
+            guard !sleeping, popover == nil, let button = item.button else { return }
+            let menu = powerMenu(mode: mode, profile: PowerMode.profile)
+            let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bottom), in: button)
+        }
+    }
+
+    private struct ModeSelection {
+        let mode: PowerMode
+        let profile: ModeProfile
+        let shortcut: String
+    }
+
+    private func powerMenu(mode: PowerMode, profile: ModeProfile?) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(.sectionHeader(title: profile.map { "Power mode · \($0.source)" } ?? "Power mode"))
+        if let profile {
+            for target in PowerMode.choices where profile.command(target) != nil {
+                let entry = menu.addItem(withTitle: target.rawValue, action: #selector(selectMode), keyEquivalent: "")
+                entry.target = self
+                entry.state = target == mode ? .on : .off
+                entry.isEnabled = target != mode && !ModeAction.shared.busy
+                entry.representedObject = ModeSelection(mode: target, profile: profile, shortcut: target.shortcut ?? "")
+            }
+        } else {
+            let current = menu.addItem(withTitle: mode.rawValue, action: nil, keyEquivalent: "")
+            current.state = mode == .unknown ? .off : .on
+            current.isEnabled = false
+        }
+        if let message = ModeAction.shared.message {
+            menu.addItem(withTitle: message, action: nil, keyEquivalent: "").isEnabled = false
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Battery Settings…", action: #selector(batterySettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Wattch Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        return menu
+    }
+
+    @objc private func batterySettings() { PowerMode.openSettings() }
+
+    @objc private func selectMode(_ sender: NSMenuItem) {
+        guard sender.isEnabled, let selection = sender.representedObject as? ModeSelection,
+              !ModeAction.shared.busy else { return }
+        let alert = NSAlert()
+        alert.messageText = "Switch to \(selection.mode.rawValue)?"
+        alert.informativeText = selection.shortcut.isEmpty
+            ? "Change the \(selection.profile.source) profile only. macOS will ask for administrator authorization."
+            : "Run all actions in the shortcut “\(selection.shortcut)”. macOS may request permissions."
+        alert.addButton(withTitle: selection.shortcut.isEmpty ? "Continue" : "Run Shortcut")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.appearance = appearance
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        ModeAction.shared.run(selection.mode, shortcut: selection.shortcut, profile: selection.profile)
+    }
+
+    private func toggle() {
         if let popover {
             popover.performClose(nil)
             return

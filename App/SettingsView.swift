@@ -60,12 +60,12 @@ struct SettingsView: View {
                 UpdateSettings()
             } else {
                 Label("Run your own shortcuts", systemImage: "bolt.circle").font(.headline)
-                Text("Wattch asks for administrator approval to change the active power profile on supported Macs. Enter a trusted shortcut name below to override a mode, or leave it blank.")
+                Text("Right-click the menu bar icon to switch modes. Wattch asks for administrator approval for each change to the active power profile. Enter a trusted shortcut name to override a mode, or leave it blank.")
                     .fixedSize(horizontal: false, vertical: true)
                 Grid(alignment: .leading, verticalSpacing: 12) {
                     ForEach(PowerMode.choices, id: \.self) { ShortcutField(mode: $0) }
                 }
-                Text("Choose a mode in the popover to confirm and run its shortcut. macOS handles permissions. Wattch checks the active mode afterward.")
+                Text("Wattch asks before running a shortcut and checks the active mode afterward. macOS handles permissions.")
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Open Battery Settings…", action: PowerMode.openSettings)
             }
