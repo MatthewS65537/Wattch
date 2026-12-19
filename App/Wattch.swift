@@ -29,6 +29,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     private var lastSymbol: String?
     private var lastSummary: String?
     private var needsDetails = true
+    private var profile: Details?
+    private var profileDate = Date.distantPast
     private let defaults = UserDefaults.standard
     private var preferences: [String: Bool] = [:]
 
@@ -108,7 +110,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             guard !self.sleeping else { return }
             guard token == self.generation else { return self.refresh() }
             self.reading = true
-            let includeDetails = self.needsDetails
+            let includeDetails = self.needsDetails || self.popover != nil
             DispatchQueue.global(qos: .utility).async {
                 let (value, details) = Reader.snapshot(includeFlow: true, includeDetails: includeDetails)
                 DispatchQueue.main.async {
@@ -121,6 +123,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
                     if includeDetails {
                         self.details = details
                         self.needsDetails = false
+                        self.fillMissingHealth()
                     }
                     if !includeDetails, value?.state != self.battery?.state { self.needsDetails = true }
                     self.battery = value
@@ -130,6 +133,24 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
                 }
             }
         }
+    }
+
+    private func fillMissingHealth() {
+        guard popover != nil, var value = details,
+              value.capacityPercent == nil || value.condition == nil || value.cycleCount == nil else { return }
+        if Date().timeIntervalSince(profileDate) >= 600 {
+            profileDate = Date()
+            Task {
+                let data = await outputOf("/usr/sbin/system_profiler", ["SPPowerDataType", "-json", "-timeout", "5"])
+                profile = data.flatMap(Details.profile)
+                fillMissingHealth()
+                render()
+            }
+        }
+        if value.capacityPercent == nil { value.reportedHealth = profile?.capacityPercent }
+        if value.condition == nil { value.health = profile?.health }
+        if value.cycleCount == nil { value.cycles = profile?.cycleCount }
+        details = value
     }
 
     private func render() {
@@ -188,7 +209,9 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     private func openSettings() {
         popover?.performClose(nil)
         if settings == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let host = NSHostingController(rootView: SettingsView())
+            host.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
+            let window = NSWindow(contentViewController: host)
             window.title = "Wattch Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

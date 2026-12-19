@@ -127,6 +127,26 @@ precondition(ranked.map(\.pid) == [20, 19, 18] && abs(ranked[0].watts - 0.4) < 1
 precondition(CPUSample.top(3, current: after, prior: [:]).isEmpty)
 precondition(CPUSample.top(30, current: after, prior: before).count == 19)
 
+precondition(Battery.signedCurrent(4_294_966_596) == -700)
+precondition(Battery.signedCurrent(65_535) == nil)
+precondition(Battery.systemLoad(7421) == 7.421 && Battery.systemLoad(0) == nil)
+let idle = reading(true, charged: true, level: 100, current: 0)
+precondition(idle.watts == 0 && idle.rateLabel == "Battery idle" && idle.duration == "Adapter")
+precondition(reading(true, charged: true, level: 100, current: nil).watts == nil)
+let json = #"{"SPPowerDataType":[{"sppower_battery_health_info":{"sppower_battery_cycle_count":232,"sppower_battery_health":"Good","sppower_battery_health_maximum_capacity":"93\u00A0%"}}]}"#
+let report = Details.profile(Data(json.utf8))
+precondition(report?.capacityPercent == 93 && report?.condition == "Normal" && report?.cycleCount == 232)
+precondition(Details.profile(Data("{}".utf8)) == nil)
+let child = CPUSample(pid: 15, start: 56, energy: 10, uptime: baseline.uptime, owner: 12)
+var later = CPUSample(pid: 15, start: 56, energy: 500_000_010, uptime: next.uptime, owner: 12, ticks: 100_000_000)
+func totals() -> AppTotals? {
+    AppTotals.collect([12: next, 15: later], since: [12: baseline, 15: child], nanosecondsPerTick: 1)[12]
+}
+precondition(totals()?.helpers == 1 && totals()?.watts == 1.3 && totals()?.cpu == 2)
+later.owner = 13
+precondition(totals()?.helpers == 0 && totals()?.watts == 1.2)
+print("Idle AC, sensor units, System Information, helper attribution and CPU time passed")
+
 let suite = UserDefaults(suiteName: "wattch-tests")!
 suite.removePersistentDomain(forName: "wattch-tests")
 suite.register(defaults: Preference.defaults)

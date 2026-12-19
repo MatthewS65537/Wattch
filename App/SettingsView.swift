@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @State private var page = 0
     @AppStorage(Preference.menuPercent) private var menuPercent = true
     @AppStorage(Preference.menuTime) private var menuTime = false
     @AppStorage(Preference.menuWatts) private var menuWatts = false
@@ -8,28 +9,112 @@ struct SettingsView: View {
     @AppStorage(Preference.apps) private var apps = true
 
     var body: some View {
-        Form {
-            Section("Menu bar") {
-                Toggle("Percentage", isOn: $menuPercent)
-                Toggle("Time remaining", isOn: $menuTime)
-                Toggle("Battery power", isOn: $menuWatts)
-                    .help("Checks battery power about once a minute while shown")
+        VStack(alignment: .leading, spacing: 20) {
+            Picker("Settings", selection: $page) {
+                Text("Display").tag(0)
+                Text("Power modes").tag(1)
+            }.labelsHidden().pickerStyle(.segmented)
+            if page == 0 {
+                section("Menu bar", icon: "menubar.rectangle") {
+                    Toggle("Percentage", isOn: $menuPercent)
+                    Toggle("Time remaining", isOn: $menuTime)
+                    Toggle("Battery watts", isOn: $menuWatts)
+                        .help("Checks battery power about once a minute while shown")
+                }
+                section("Popover", icon: "chart.xyaxis.line") {
+                    Toggle("Power history", isOn: $chart)
+                    Toggle("App energy", isOn: $apps)
+                }
+                section("Battery details", icon: "battery.75percent") {
+                    ForEach(Stat.allCases) { StatToggle(stat: $0) }
+                }
+            } else {
+                Label("Run your own shortcuts", systemImage: "bolt.circle").font(.headline)
+                Text("macOS has no public power-mode switch for apps. If your Mac offers a mode action in Shortcuts, enter the name of a trusted shortcut for each mode. Leave unsupported modes blank.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Grid(alignment: .leading, verticalSpacing: 12) {
+                    ForEach(PowerMode.choices, id: \.self) { ShortcutField(mode: $0) }
+                }
+                Text("Choose a mode in the popover to confirm and run its shortcut. macOS handles permissions. Wattch checks the active mode afterward.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open Battery Settings…", action: PowerMode.openSettings)
             }
-            Section("Popover") {
-                Toggle("Power history", isOn: $chart)
-                Toggle("App energy", isOn: $apps)
-                    .help("Measured only while the list is expanded")
-                ForEach(Stat.allCases) { StatToggle(stat: $0) }
+            Divider()
+            HStack {
+                Text("Wattch").fontWeight(.semibold)
+                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                Spacer()
+                Link("GitHub", destination: URL(string: "https://github.com/MatthewS65537/Wattch")!)
+                Link("MIT License", destination: URL(string: "https://github.com/MatthewS65537/Wattch/blob/main/LICENSE")!)
             }
-            Section {
-            } footer: {
-                Text("Wattch only reads battery information. It never changes system settings.")
-                    .foregroundStyle(.secondary)
-            }
+            Text("© 2026 Matthew Su").font(.callout)
         }
-        .formStyle(.grouped)
-        .frame(width: 360)
-        .fixedSize()
+        .toggleStyle(.checkbox)
+        .padding(24)
+        .frame(width: 432)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func section<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: icon).font(.headline)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2),
+                      spacing: 10, content: content)
+        }
+    }
+}
+
+private struct ShortcutField: View {
+    let mode: PowerMode
+    @AppStorage private var name: String
+
+    init(mode: PowerMode) {
+        self.mode = mode
+        _name = AppStorage(wrappedValue: "", mode.shortcutKey)
+    }
+
+    var body: some View {
+        GridRow {
+            Text(mode.rawValue)
+            TextField("Shortcut name", text: $name).accessibilityLabel(mode.rawValue + " shortcut")
+        }
+    }
+}
+
+extension PowerMode {
+    static var choices: [Self] { [.low, .automatic, .high] }
+    var shortcutKey: String { "shortcut." + rawValue }
+    var shortcut: String? {
+        guard let name = UserDefaults.standard.string(forKey: shortcutKey)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, !name.hasPrefix("-"), !name.contains("\n") else { return nil }
+        return name
+    }
+    static func openSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
+    }
+}
+
+@MainActor
+final class ModeAction: ObservableObject {
+    static let shared = ModeAction()
+    @Published var busy = false
+    @Published var message: String?
+    @Published var revision = 0
+
+    func run(_ mode: PowerMode, shortcut: String) {
+        guard !busy else { return }
+        busy = true
+        message = "Running shortcut…"
+        Task {
+            let result = await outputOf("/usr/bin/shortcuts", ["run", shortcut], capture: false)
+            try? await Task.sleep(for: .milliseconds(750))
+            let actual = await PowerMode.current()
+            PowerMode.cache = ModeCache()
+            message = result == nil ? "Shortcut failed or was cancelled. Check Battery Settings." :
+                actual == mode ? "Verified: \(mode.rawValue)" : "Change not verified. Check Battery Settings."
+            busy = false
+            revision += 1
+        }
     }
 }
 

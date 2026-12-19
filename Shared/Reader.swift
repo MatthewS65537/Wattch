@@ -3,9 +3,9 @@ import IOKit.ps
 import Foundation
 
 enum Reader {
-    private static let flowKeys = ["Voltage", "InstantAmperage"]
+    private static let flowKeys = ["Voltage", "InstantAmperage", "Amperage", "SystemLoad"]
     private static let detailKeys = ["CycleCount", "DesignCapacity", "AppleRawMaxCapacity",
-                                     "NominalChargeCapacity", "Voltage", "Temperature"]
+                                     "NominalChargeCapacity", "MaxCapacity", "Voltage", "Temperature"]
     private static let lock = NSLock()
     private static var service: io_service_t = 0
 
@@ -18,33 +18,58 @@ enum Reader {
     }
 
     static func snapshot(includeFlow: Bool, includeDetails: Bool) -> (battery: Battery?, details: Details?) {
-        guard let values = internalBattery() else { return (nil, nil) }
+        let description = internalBattery()
+        let values = description ?? [:]
+        var keys = includeFlow ? flowKeys : []
+        if includeDetails { keys += detailKeys.filter { !keys.contains($0) } }
+        if description == nil {
+            keys += ["BatteryInstalled", "CurrentCapacity", "MaxCapacity", "ExternalConnected", "IsCharging", "FullyCharged"]
+        }
+        let numbers = keys.isEmpty ? [:] : registry(keys)
+        guard description != nil || (numbers["BatteryInstalled"]?.boolValue != false &&
+              numbers["CurrentCapacity"] != nil && (numbers["MaxCapacity"]?.intValue ?? 0) > 0) else { return (nil, nil) }
         let onAC: Bool?
         switch values[kIOPSPowerSourceStateKey] as? String {
         case kIOPSACPowerValue: onAC = true
         case kIOPSBatteryPowerValue: onAC = false
-        default: onAC = nil
+        default: onAC = numbers["ExternalConnected"]?.boolValue
         }
-        var keys = includeFlow ? flowKeys : []
-        if includeDetails { keys += detailKeys.filter { !keys.contains($0) } }
-        let numbers = keys.isEmpty ? [:] : registry(keys)
-        let battery = Battery(current: values[kIOPSCurrentCapacityKey] as? Int,
-                              maximum: values[kIOPSMaxCapacityKey] as? Int,
-                              onAC: onAC, charging: values[kIOPSIsChargingKey] as? Bool,
-                              charged: values[kIOPSIsChargedKey] as? Bool,
+        let voltage = [numbers["Voltage"], values["Voltage"] as? NSNumber].compactMap { $0?.intValue }
+            .first { (5_000...25_000).contains($0) }
+        func reading(_ current: Int64?) -> Battery {
+            Battery(current: values[kIOPSCurrentCapacityKey] as? Int ?? numbers["CurrentCapacity"]?.intValue,
+                              maximum: values[kIOPSMaxCapacityKey] as? Int ?? numbers["MaxCapacity"]?.intValue,
+                              onAC: onAC, charging: values[kIOPSIsChargingKey] as? Bool ?? numbers["IsCharging"]?.boolValue,
+                              charged: values[kIOPSIsChargedKey] as? Bool ?? numbers["FullyCharged"]?.boolValue,
                               emptyMinutes: values[kIOPSTimeToEmptyKey] as? Int,
                               fullMinutes: values[kIOPSTimeToFullChargeKey] as? Int,
-                              millivolts: includeFlow ? numbers["Voltage"]?.intValue : nil,
-                              milliamps: numbers["InstantAmperage"]?.int64Value)
+                              millivolts: includeFlow ? voltage : nil, milliamps: current)
+        }
+        var battery = reading(nil)
+        if includeFlow {
+            battery.source = voltage == nil ? "No battery voltage" : "No valid battery current"
+            for (name, number) in [("Instant", numbers["InstantAmperage"]), ("Average", numbers["Amperage"]),
+                                   ("macOS", values["Amperage"] as? NSNumber)] {
+                guard let current = Battery.signedCurrent(number?.int64Value) else { continue }
+                let candidate = reading(current)
+                guard candidate.watts != nil else { continue }
+                battery = candidate
+                battery.source = "\(name) · \(current) mA"
+                break
+            }
+            battery.systemWatts = Battery.systemLoad(numbers["SystemLoad"]?.intValue)
+        }
         guard includeDetails else { return (battery, nil) }
         var adapter: Int?
         if onAC == true, let info = IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any] {
             adapter = info[kIOPSPowerAdapterWattsKey] as? Int
         }
-        let details = Details(cycles: numbers["CycleCount"]?.intValue,
+        let full = ["AppleRawMaxCapacity", "NominalChargeCapacity", "MaxCapacity"]
+            .compactMap { numbers[$0]?.intValue }.first { (500...40_000).contains($0) }
+        let details = Details(cycles: numbers["CycleCount"]?.intValue ?? values["CycleCount"] as? Int,
                               designCapacity: numbers["DesignCapacity"]?.intValue,
-                              fullCapacity: (numbers["AppleRawMaxCapacity"] ?? numbers["NominalChargeCapacity"])?.intValue,
-                              millivolts: numbers["Voltage"]?.intValue,
+                              fullCapacity: full,
+                              millivolts: voltage,
                               health: values[kIOPSBatteryHealthKey] as? String,
                               healthCondition: values[kIOPSBatteryHealthConditionKey] as? String,
                               temperature: numbers["Temperature"]?.intValue,
@@ -60,7 +85,8 @@ enum Reader {
         for source in sources {
             guard let values = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue()
                     as? [String: Any],
-                  values[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+                  (values[kIOPSTypeKey] as? String == kIOPSInternalBatteryType ||
+                   values[kIOPSTransportTypeKey] as? String == kIOPSInternalType),
                   values[kIOPSIsPresentKey] as? Bool != false else { continue }
             return values
         }
@@ -77,8 +103,30 @@ enum Reader {
             }
             var result = [String: NSNumber]()
             for key in keys {
+                if key == "SystemLoad" {
+                    let data = IORegistryEntryCreateCFProperty(service, "PowerTelemetryData" as CFString, nil, 0)?
+                        .takeRetainedValue() as? [String: Any]
+                    result[key] = data?[key] as? NSNumber
+                    continue
+                }
                 result[key] = IORegistryEntryCreateCFProperty(service, key as CFString, nil, 0)?
                     .takeRetainedValue() as? NSNumber
+            }
+            if keys.contains("Temperature"), result["Temperature"] == nil || result["DesignCapacity"] == nil {
+                var properties: Unmanaged<CFMutableDictionary>?
+                if IORegistryEntryCreateCFProperties(service, &properties, nil, 0) == KERN_SUCCESS,
+                   let all = properties?.takeRetainedValue() as? [String: Any] {
+                    for key in keys where result[key] == nil { result[key] = all[key] as? NSNumber }
+                    let telemetry = all["PowerTelemetryData"] as? [String: Any]
+                    result["SystemLoad"] = result["SystemLoad"] ?? telemetry?["SystemLoad"] as? NSNumber
+                }
+            }
+            if keys.contains("DesignCapacity"), result["DesignCapacity"] == nil || result["CycleCount"] == nil,
+               let data = IORegistryEntryCreateCFProperty(service, "BatteryData" as CFString, nil, 0)?
+                .takeRetainedValue() as? [String: Any] {
+                for key in ["DesignCapacity", "CycleCount", "NominalChargeCapacity"] where result[key] == nil {
+                    result[key] = data[key] as? NSNumber
+                }
             }
             if !result.isEmpty || attempt == 1 { return result }
             IOObjectRelease(service)

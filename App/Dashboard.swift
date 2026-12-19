@@ -4,6 +4,9 @@ struct Dashboard: View {
     @AppStorage(Preference.appsExpanded) private var appsExpanded = false
     @State private var mode: PowerMode?
     @State private var modeRevision = 0
+    @ObservedObject private var action = ModeAction.shared
+    @State private var requested: PowerMode?
+    @State private var shortcut = ""
     let battery: Battery?
     let details: Details?
     let history: History
@@ -14,38 +17,21 @@ struct Dashboard: View {
     let openSettings: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            if let battery {
-                HStack(alignment: .firstTextBaseline) {
-                    metric(battery.duration, battery.estimateLabel, size: 34, alignment: .leading)
-                        .help("Time estimate from macOS when available")
-                    Spacer(minLength: 10)
-                    metric(battery.rate, battery.rateLabel, size: 26, alignment: .trailing)
-                        .help("Power entering or leaving the battery, not wall power. A dash means no reliable reading.")
-                }
-                if showChart {
-                    Trace(history: history, date: date, unavailable: battery.watts == nil)
-                        .frame(height: 80)
-                }
-                if !stats.isEmpty {
-                    Divider()
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
-                              alignment: .leading, spacing: 10) {
-                        ForEach(stats) { stat in cell(stat, battery: battery) }
-                    }
-                }
-                if showApps {
-                    Divider()
-                    apps
-                }
-            } else {
-                Text("Wattch couldn’t read an internal battery.").foregroundStyle(.secondary)
-            }
+        ViewThatFits(in: .vertical) {
+            content.fixedSize(horizontal: false, vertical: true)
+            ScrollView { content }.frame(height: 540)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .frame(width: 320)
+        .frame(width: 368)
+        .frame(maxHeight: 600)
+        .fixedSize(horizontal: false, vertical: true)
+        .task { if showApps && !appsExpanded { await Activity.prepare() } }
+        .onChange(of: action.revision) { modeRevision += 1 }
+        .alert("Run “\(shortcut)” in Shortcuts?", isPresented: Binding(get: { requested != nil }, set: { if !$0 { requested = nil } }), presenting: requested) { target in
+            Button("Run Shortcut") { action.run(target, shortcut: shortcut) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            Text("This runs all actions in your shortcut for \(target.rawValue). macOS may request authorization.")
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             modeRevision += 1
         }
@@ -64,6 +50,70 @@ struct Dashboard: View {
         }
     }
 
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let battery {
+                HStack(alignment: .firstTextBaseline) {
+                    metric(battery.minutes == nil && !battery.onAdapter ? battery.level : battery.duration,
+                           battery.minutes == nil && !battery.onAdapter ? "Battery level" : battery.estimateLabel,
+                           size: 31, alignment: .leading)
+                    Spacer(minLength: 8)
+                    if let load = battery.systemWatts {
+                        metric(load.formatted(.number.precision(.fractionLength(1))) + " W", "System load", size: 31, alignment: .trailing)
+                            .help("SystemLoad from battery telemetry, not adapter rating or app power")
+                    } else if battery.watts != nil {
+                        metric(battery.rate, battery.rateLabel, size: 31, alignment: .trailing)
+                    }
+                }
+                if battery.watts == nil {
+                    Text(battery.onAdapter ? "Not charging · Battery flow unavailable" : "Battery flow unavailable")
+                } else if battery.systemWatts != nil {
+                    Text("\(battery.rateLabel) · \(battery.rate)").fontWeight(.medium)
+                }
+                if showChart, let watts = battery.watts, watts > 0, history.samples.count >= 2 {
+                    Trace(history: history, date: date).frame(height: 70)
+                }
+                if !stats.isEmpty {
+                    Divider()
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
+                              alignment: .leading, spacing: 10) {
+                        ForEach(stats) { stat in cell(stat, battery: battery) }
+                    }
+                }
+                Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
+                    .font(.callout).textSelection(.enabled)
+            } else {
+                Text("No internal battery reported by macOS or the battery sensor.")
+            }
+            Divider()
+            HStack {
+                Menu {
+                    ForEach(PowerMode.choices, id: \.self) { target in
+                        Button(target.rawValue + "…") {
+                            guard let name = target.shortcut else { return }
+                            shortcut = name
+                            requested = target
+                        }.disabled(target.shortcut == nil || action.busy || mode == target)
+                    }
+                    Divider()
+                    Button("Configure Shortcuts…", action: openSettings)
+                    Button("Battery Settings…", action: PowerMode.openSettings)
+                } label: { Text(mode?.rawValue ?? "Checking mode…") }
+                .fixedSize()
+                Spacer()
+                Button("Battery Settings…", action: PowerMode.openSettings).buttonStyle(.link)
+            }
+            if let message = action.message { Text(message).fixedSize(horizontal: false, vertical: true) }
+            if showApps {
+                Divider()
+                apps
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
             if let battery {
@@ -74,15 +124,6 @@ struct Dashboard: View {
                 Text("Battery unavailable")
             }
             Spacer()
-            if let mode, mode == .low || mode == .high {
-                Text(mode.rawValue)
-                    .font(.system(size: 11, weight: .medium))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .overlay(Capsule().strokeBorder(.secondary.opacity(0.5)))
-                    .foregroundStyle(.secondary)
-                    .help("Current macOS power mode")
-            }
             Menu {
                 Button("Wattch Settings…", action: openSettings).keyboardShortcut(",")
                 Button("Battery Settings…") {
@@ -112,7 +153,7 @@ struct Dashboard: View {
                 appsExpanded.toggle()
             } label: {
                 HStack {
-                    Text("App energy")
+                    Text("App energy").fontWeight(.semibold)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -158,9 +199,9 @@ struct Dashboard: View {
             help = "Adapter rating reported by the charger, not power use"
         }
         return VStack(alignment: .leading, spacing: 2) {
-            Text(stat.title).font(.system(size: 11)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 13, weight: .medium)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.75)
+            Text(stat == .charger ? "Charger rating" : stat.title).font(.system(size: 12))
+            Text(value == "—" ? "Unavailable" : value).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
         .help(help)
@@ -170,7 +211,7 @@ struct Dashboard: View {
         VStack(alignment: alignment, spacing: 4) {
             Text(styled(value, size: size))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
-            Text(label).foregroundStyle(.secondary)
+            Text(label)
         }
         .accessibilityElement(children: .combine)
     }
@@ -193,7 +234,6 @@ private struct Trace: View {
     @Environment(\.colorSchemeContrast) private var contrast
     let history: History
     let date: Date
-    let unavailable: Bool
 
     private var ink: Color {
         if contrast == .increased { return .primary }
@@ -256,11 +296,6 @@ private struct Trace: View {
                         dots.addEllipse(in: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6))
                     }
                     context.fill(dots, with: .color(ink))
-                }
-                .overlay {
-                    if count < 2 {
-                        Text(unavailable ? "Power reading unavailable" : "Collecting readings…")
-                    }
                 }
                 .padding(.top, 7)
                 HStack { Text("15 min ago"); Spacer(); Text("Now") }

@@ -27,6 +27,8 @@ struct CPUSample {
     let start: UInt64
     let energy: UInt64
     let uptime: UInt64
+    var owner: Int32?
+    var ticks: UInt64 = 0
 
     func watts(since earlier: CPUSample) -> Double? {
         guard pid == earlier.pid, start == earlier.start, start > 0,
@@ -34,6 +36,32 @@ struct CPUSample {
         let nanoseconds = uptime - earlier.uptime
         guard (1_000_000_000...15_000_000_000).contains(nanoseconds) else { return nil }
         return Double(energy - earlier.energy) / Double(nanoseconds)
+    }
+}
+
+struct AppTotals {
+    var watts = 0.0
+    var cpu = 0.0
+    var helpers = 0
+
+    static func collect(_ current: [Int32: CPUSample], since prior: [Int32: CPUSample],
+                        nanosecondsPerTick: Double) -> [Int32: Self] {
+        var totals = [Int32: Self]()
+        for (pid, sample) in current {
+            let owner = sample.owner ?? pid
+            guard let old = prior[pid], old.owner == sample.owner,
+                  old.start == sample.start, sample.start > 0, sample.uptime > old.uptime,
+                  (1_000_000_000...15_000_000_000).contains(sample.uptime - old.uptime),
+                  sample.ticks >= old.ticks, sample.energy >= old.energy else { continue }
+            if owner != pid {
+                guard let app = current[owner], app.start == prior[owner]?.start else { continue }
+                totals[owner, default: Self()].helpers += 1
+            }
+            totals[owner, default: Self()].watts += sample.watts(since: old) ?? 0
+            totals[owner, default: Self()].cpu += Double(sample.ticks - old.ticks) * nanosecondsPerTick
+                / Double(sample.uptime - old.uptime) * 100
+        }
+        return totals
     }
 }
 

@@ -13,6 +13,19 @@ struct Battery {
     let percent: Int?
     let minutes: Int?
     let watts: Double?
+    var source = "Battery sensor"
+    var systemWatts: Double?
+
+    static func systemLoad(_ milliwatts: Int?) -> Double? {
+        guard let milliwatts, (100...500_000).contains(milliwatts) else { return nil }
+        return Double(milliwatts) / 1_000
+    }
+
+    static func signedCurrent(_ raw: Int64?) -> Int64? {
+        guard let raw else { return nil }
+        let value = (0...Int64(UInt32.max)).contains(raw) ? Int64(Int32(truncatingIfNeeded: raw)) : raw
+        return (-30_000...30_000).contains(value) ? value : nil
+    }
 
     init(current: Int?, maximum: Int?, onAC: Bool?, charging: Bool?, charged: Bool?,
          emptyMinutes: Int?, fullMinutes: Int?, millivolts: Int? = nil, milliamps: Int64? = nil) {
@@ -31,6 +44,10 @@ struct Battery {
         let estimate = state == .draining ? emptyMinutes : state == .charging ? fullMinutes : nil
         minutes = estimate.flatMap { (1..<65535).contains($0) ? $0 : nil }
 
+        if milliamps == 0, state == .plugged || state == .full {
+            watts = 0
+            return
+        }
         guard let millivolts, (5_000...25_000).contains(millivolts),
               let milliamps, (-30_000...30_000).contains(milliamps),
               milliamps < 0 ? [.draining, .plugged, .full].contains(state) : state == .charging,
@@ -48,6 +65,7 @@ struct Battery {
         return "battery.\(((percent ?? 0) + 12) / 25 * 25)percent"
     }
     var rateLabel: String {
+        if watts == 0 { return "Battery idle" }
         if state == .charging { return "Charge rate" }
         return state == .draining || watts != nil ? "Battery draw" : "Battery flow"
     }

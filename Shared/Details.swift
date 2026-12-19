@@ -9,8 +9,20 @@ struct Details: Equatable {
     var healthCondition: String?
     var temperature: Int?
     var adapterWatts: Int?
+    var reportedHealth: Int?
+
+    static func profile(_ data: Data) -> Details? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = root["SPPowerDataType"] as? [[String: Any]],
+              let info = entries.compactMap({ $0["sppower_battery_health_info"] as? [String: Any] }).first else { return nil }
+        let raw = info["sppower_battery_health_maximum_capacity"] as? String
+        let percent = raw.flatMap { Int($0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "%")))) }
+        return Details(cycles: info["sppower_battery_cycle_count"] as? Int,
+                       health: info["sppower_battery_health"] as? String, reportedHealth: percent)
+    }
 
     var capacityPercent: Int? {
+        if let reportedHealth, (1...100).contains(reportedHealth) { return reportedHealth }
         guard let designCapacity, let fullCapacity, (500...40_000).contains(designCapacity) else { return nil }
         let ratio = Double(fullCapacity) / Double(designCapacity)
         return (0.2...1.3).contains(ratio) ? Int((ratio * 100).rounded()) : nil
@@ -22,9 +34,9 @@ struct Details: Equatable {
         default: break
         }
         switch health {
-        case "Good": return "Normal"
+        case "Good", "Normal": return "Normal"
         case "Fair": return "Limited capacity"
-        case "Poor": return "Service recommended"
+        case "Poor", "Check Battery", "Permanent Battery Failure", "Service Recommended": return "Service recommended"
         default: return nil
         }
     }
