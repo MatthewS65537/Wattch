@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -124,7 +125,12 @@ def main():
                 raise SystemExit("Unexpected updater configuration")
         subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
         archive = args.output / f"Wattch-{label}-universal.zip"
-        subprocess.run(["ditto", "-c", "-k", "--keepParent", app, archive], check=True)
+        stage = derived / "distribution"
+        stage.mkdir()
+        shutil.copy("LICENSE", stage)
+        shutil.copy(tools.parent / "LICENSE", stage / "Sparkle-LICENSE")
+        subprocess.run(["ditto", app, stage / app.name], check=True)
+        subprocess.run(["ditto", "-c", "-k", stage, archive], check=True)
         signature = sign("-p", archive)
         sign("--verify", archive, signature)
         feed = args.output / "appcast.xml"

@@ -2,6 +2,8 @@
 
 Requirements: a Mac laptop with macOS 14 or later and Xcode 16 or later.
 
+Xcode resolves the pinned Sparkle package on first build. See [Updates](UPDATES.md) for GitHub checks, manual-only development builds and signed release packaging.
+
 ## Menu bar app
 
 1. Open `Wattch.xcodeproj`.
