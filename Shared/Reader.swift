@@ -80,7 +80,8 @@ enum Reader {
                               health: values[kIOPSBatteryHealthKey] as? String,
                               healthCondition: values[kIOPSBatteryHealthConditionKey] as? String,
                               temperature: numbers["Temperature"]?.intValue,
-                              adapterWatts: adapter)
+                              adapterWatts: adapter,
+                              optimizedEngaged: values["Optimized Battery Charging Engaged"] as? Bool)
         return (battery, details)
     }
 
@@ -146,6 +147,7 @@ enum Reader {
 
 final class PowerSensors {
     private var connection: io_connect_t = 0
+    private(set) var status = ""
 
     init?() {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
@@ -157,6 +159,7 @@ final class PowerSensors {
     deinit { if connection != 0 { IOServiceClose(connection) } }
 
     func watts(_ key: String) -> Double? {
+        status = "unreadable"
         guard key.utf8.count == 4, key.first == "P" else { return nil }
         var request = Data(count: 80)
         request.replaceSubrange(0..<4, with: key.utf8.reversed())
@@ -175,9 +178,13 @@ final class PowerSensors {
         guard let info = read(9) else { return nil }
         let type = String(decoding: info[32..<36].reversed(), as: UTF8.self)
         let size = info.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 28, as: UInt32.self) }
-        guard size == 2 || size == 4 else { return nil }
+        status = "\(type)/\(size)"
+        guard size == 2 || size == 4 || size == 8 else { return nil }
         request[28] = UInt8(size)
-        guard let sample = read(5) else { return nil }
-        return Battery.sensorWatts(type: type, bytes: Array(sample[48..<(48 + Int(size))]))
+        guard let sample = read(5) else { status += " read failed"; return nil }
+        let bytes = Array(sample[48..<(48 + Int(size))])
+        let value = Battery.sensorWatts(type: type, bytes: bytes)
+        if value == nil { status += bytes.allSatisfy { $0 == 0 } ? " zero" : " invalid or unsupported" }
+        return value
     }
 }

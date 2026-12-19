@@ -22,11 +22,11 @@ struct SettingsView: View {
                     Toggle("System watts", isOn: $menuWatts)
                         .help("Checks whole-Mac power about once a minute while shown")
                 }
-                section("Popover", icon: "chart.xyaxis.line") {
+                section("Everyday", icon: "chart.xyaxis.line") {
                     Toggle("Power history", isOn: $chart)
                     Toggle("App energy", isOn: $apps)
                 }
-                section("Battery details", icon: "battery.75percent") {
+                section("Battery Health", icon: "battery.75percent") {
                     ForEach(Stat.allCases.filter { !Stat.capacities.contains($0) }) { StatToggle(stat: $0) }
                 }
                 Picker("Temperature unit", selection: $scale) {

@@ -1,6 +1,6 @@
 import Foundation
 
-struct GPUEnergy {
+struct EnergyDelta {
     private var last: (counter: Int64, unit: String, time: TimeInterval)?
 
     mutating func watts(counter: Int64, unit: String, time: TimeInterval) -> Double? {
@@ -26,6 +26,12 @@ enum PowerMode: String {
     case high = "High Power"
     case low = "Low Power"
     case unknown = "Mode unavailable"
+
+    static func snap(_ x: CGFloat, width: CGFloat, choices: [Self]) -> Self? {
+        guard width > 0, !choices.isEmpty, x.isFinite else { return nil }
+        let fraction = min(1, max(0, x / width))
+        return choices[min(choices.count - 1, Int(fraction * CGFloat(choices.count)))]
+    }
 
     static func detect(lowPower: Bool, liveSettings: String) -> Self {
         if lowPower { return .low }
