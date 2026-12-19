@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v6
       - name: Check readings and history
         run: |
-          swiftc Shared/Battery.swift App/History.swift App/PowerMetrics.swift Tests/main.swift -o "$RUNNER_TEMP/check"
+          swiftc Shared/Battery.swift Shared/Details.swift Shared/Preferences.swift App/History.swift App/PowerMetrics.swift Tests/main.swift -o "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check"
       - name: Compile Wattch and embedded widget
         run: |

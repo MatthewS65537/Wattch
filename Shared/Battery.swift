@@ -64,6 +64,10 @@ struct Battery {
         return [minutes / 60 > 0 ? "\(minutes / 60)h" : nil,
                 minutes % 60 > 0 ? "\(minutes % 60)m" : nil].compactMap { $0 }.joined(separator: " ")
     }
+    var clock: String? {
+        minutes.map { "\($0 / 60):" + String(format: "%02d", $0 % 60) }
+    }
+    var onAdapter: Bool { state == .plugged || state == .full }
     var rate: String {
         guard let watts else { return "—" }
         return watts.formatted(.number.precision(.fractionLength(watts < 10 ? 1 : 0))) + " W"

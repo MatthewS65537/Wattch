@@ -1,26 +1,71 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
+
+enum WidgetDetail: String, AppEnum {
+    case time, health, condition, cycles
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Detail"
+    static var caseDisplayRepresentations: [WidgetDetail: DisplayRepresentation] = [
+        .time: "Time estimate", .health: "Battery health", .condition: "Condition", .cycles: "Cycle count"
+    ]
+}
+
+struct WidgetOptions: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Wattch"
+    static var description = IntentDescription("Choose the detail shown beside the battery level.")
+
+    @Parameter(title: "Detail", default: .time)
+    var detail: WidgetDetail
+}
 
 struct Entry: TimelineEntry {
     let date: Date
     let battery: Battery?
+    var details: Details?
+    var detail: WidgetDetail = .time
     var stale = false
+
+    var detailValue: (value: String, label: String)? {
+        switch detail {
+        case .time:
+            guard let battery, battery.minutes != nil else { return nil }
+            return (battery.duration, battery.estimateLabel)
+        case .health:
+            return details?.capacityPercent.map { ("\($0)%", "Health") }
+        case .condition:
+            return details?.condition.map { ($0, "Condition") }
+        case .cycles:
+            return details?.cycleCount.map { ($0.formatted(), "Cycles") }
+        }
+    }
 }
 
-struct Provider: TimelineProvider {
+struct Provider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> Entry {
         Entry(date: Date(), battery: Battery(current: 72, maximum: 100, onAC: false,
               charging: false, charged: false, emptyMinutes: 320, fullMinutes: nil))
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : Entry(date: Date(), battery: Reader.read()))
+    func snapshot(for configuration: WidgetOptions, in context: Context) async -> Entry {
+        if context.isPreview {
+            var entry = placeholder(in: context)
+            entry.detail = configuration.detail
+            return entry
+        }
+        return read(configuration)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let entry = Entry(date: Date(), battery: Reader.read())
+    func timeline(for configuration: WidgetOptions, in context: Context) async -> Timeline<Entry> {
+        let entry = read(configuration)
         let stale = Entry(date: entry.date.addingTimeInterval(1800), battery: nil, stale: true)
-        completion(Timeline(entries: [entry, stale], policy: .after(entry.date.addingTimeInterval(900))))
+        return Timeline(entries: [entry, stale], policy: .after(entry.date.addingTimeInterval(900)))
+    }
+
+    private func read(_ configuration: WidgetOptions) -> Entry {
+        let detail = configuration.detail
+        return Entry(date: Date(), battery: Reader.read(),
+                     details: detail == .time ? nil : Reader.details(), detail: detail)
     }
 }
 
@@ -40,11 +85,11 @@ struct BatteryWidgetView: View {
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline) {
                     Text(battery.level).font(.system(size: 39, weight: .medium))
-                    if family == .systemMedium, battery.minutes != nil {
+                    if family == .systemMedium, let detail = entry.detailValue {
                         Spacer()
                         VStack(alignment: .trailing, spacing: 1) {
-                            Text(battery.duration).font(.system(size: 25, weight: .medium))
-                            Text(battery.estimateLabel).font(.caption).foregroundStyle(.secondary)
+                            Text(detail.value).font(.system(size: 25, weight: .medium))
+                            Text(detail.label).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -79,11 +124,11 @@ struct BatteryWidgetView: View {
 @main
 struct WattchWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "WattchBattery", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "WattchBattery", intent: WidgetOptions.self, provider: Provider()) { entry in
             BatteryWidgetView(entry: entry)
         }
         .configurationDisplayName("Wattch")
-        .description("Battery level and power source at last refresh. Open Wattch for current readings.")
+        .description("Battery level at last refresh, plus a detail you choose. Open Wattch for current readings.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

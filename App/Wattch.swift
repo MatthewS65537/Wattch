@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 @MainActor
-final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
     static func main() {
         let app = NSApplication.shared
         let delegate = Wattch()
@@ -17,6 +17,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var timer: Timer?
     private var popover: NSPopover?
     private var battery: Battery?
+    private var details: Details?
+    private var settings: NSWindow?
     private var history = History()
     private var sampledAt = Date()
     private var sleeping = false
@@ -24,11 +26,11 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var reading = false
     private var repeatRead = false
     private var generation = 0
-    private var showWatts = UserDefaults.standard.bool(forKey: "showWatts")
-    private var hidePercentage = UserDefaults.standard.bool(forKey: "hidePercentage")
     private var lastSymbol: String?
+    private let defaults = UserDefaults.standard
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        defaults.register(defaults: Preference.defaults)
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.imagePosition = .imageLeading
@@ -44,6 +46,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(sleep), name: NSWorkspace.willSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(wake), name: NSWorkspace.didWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(preferencesChanged),
+                                               name: UserDefaults.didChangeNotification, object: defaults)
         schedule()
         refresh()
     }
@@ -69,9 +73,14 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         refresh()
     }
 
+    @objc private func preferencesChanged() {
+        render()
+        schedule()
+    }
+
     private func schedule() {
         timer?.invalidate()
-        guard !sleeping, showWatts || popover != nil || notifications == nil else { return }
+        guard !sleeping, defaults.bool(forKey: Preference.menuWatts) || popover != nil || notifications == nil else { return }
         let interval: TimeInterval = popover == nil ? 60 : 10
         timer = Timer.scheduledTimer(timeInterval: interval, target: self,
                                      selector: #selector(refresh), userInfo: nil, repeats: true)
@@ -91,8 +100,10 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard !self.sleeping else { return }
             guard token == self.generation else { return self.refresh() }
             self.reading = true
+            let includeDetails = self.popover != nil || self.details == nil
             DispatchQueue.global(qos: .utility).async {
                 let value = Reader.read(includeFlow: true)
+                let details = includeDetails ? Reader.details() : nil
                 DispatchQueue.main.async {
                     self.reading = false
                     if self.repeatRead {
@@ -101,6 +112,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     }
                     guard token == self.generation else { return }
                     self.battery = value
+                    if let details { self.details = details }
                     self.sampledAt = Date()
                     self.history.record(value, at: self.sampledAt)
                     self.render()
@@ -112,14 +124,19 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func render() {
         guard let button = item.button else { return }
         let symbol = battery?.symbol ?? "battery.0percent"
-        if lastSymbol != symbol {
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            lastSymbol = symbol
+        let plug = battery?.onAdapter == true
+        if lastSymbol != symbol + "\(plug)" {
+            button.image = Self.icon(symbol, plug: plug)
+            lastSymbol = symbol + "\(plug)"
         }
-        let title = [battery?.state == .plugged || battery?.state == .full ? "AC" : nil,
-                     hidePercentage ? nil : battery?.level ?? "—",
-                     showWatts ? battery?.rate : nil].compactMap { $0 }.joined(separator: "  ")
-        if button.title != title { button.title = title }
+        let title = [defaults.bool(forKey: Preference.menuPercent) ? battery?.level ?? "—" : nil,
+                     defaults.bool(forKey: Preference.menuTime) ? battery?.clock : nil,
+                     defaults.bool(forKey: Preference.menuWatts) ? battery?.rate : nil]
+            .compactMap { $0 }.joined(separator: "  ")
+        if button.title != title {
+            button.title = title
+            button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        }
         let summary = "Wattch, " + (battery?.summary ?? "Battery unavailable")
         button.setAccessibilityLabel(summary)
         button.toolTip = summary
@@ -129,15 +146,48 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private var dashboard: Dashboard {
-        Dashboard(battery: battery, history: history, date: sampledAt,
-                  showWatts: showWatts, hidePercentage: hidePercentage) { watts, hidden in
-            self.showWatts = watts
-            self.hidePercentage = hidden
-            UserDefaults.standard.set(watts, forKey: "showWatts")
-            UserDefaults.standard.set(hidden, forKey: "hidePercentage")
-            self.render()
-            self.schedule()
+        Dashboard(battery: battery, details: details, history: history, date: sampledAt,
+                  stats: Stat.allCases.filter { defaults.bool(forKey: $0.key) },
+                  showChart: defaults.bool(forKey: Preference.chart),
+                  showApps: defaults.bool(forKey: Preference.apps)) { [weak self] in
+            self?.openSettings()
         }
+    }
+
+    private static func icon(_ name: String, plug: Bool) -> NSImage? {
+        guard let battery = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
+        guard plug, let adapter = NSImage(systemSymbolName: "powerplug.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold)) else { return battery }
+        let size = NSSize(width: battery.size.width + adapter.size.width + 2,
+                          height: max(battery.size.height, adapter.size.height))
+        let image = NSImage(size: size, flipped: false) { _ in
+            battery.draw(at: NSPoint(x: 0, y: (size.height - battery.size.height) / 2),
+                         from: .zero, operation: .sourceOver, fraction: 1)
+            adapter.draw(at: NSPoint(x: battery.size.width + 2, y: (size.height - adapter.size.height) / 2),
+                         from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    private func openSettings() {
+        popover?.performClose(nil)
+        if settings == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            window.title = "Wattch Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            settings = window
+        }
+        NSApp.activate()
+        settings?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === settings { settings = nil }
     }
 
     @objc private func toggle() {
@@ -150,7 +200,9 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         panel.delegate = self
         panel.behavior = .transient
         panel.animates = false
-        panel.contentViewController = NSHostingController(rootView: dashboard)
+        let host = NSHostingController(rootView: dashboard)
+        host.sizingOptions = .preferredContentSize
+        panel.contentViewController = host
         popover = panel
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         schedule()

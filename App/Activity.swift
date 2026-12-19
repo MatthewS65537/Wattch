@@ -48,38 +48,40 @@ private struct AppRate: Identifiable {
 
 struct Activity: View {
     @State private var rates: [AppRate]?
+    @State private var unreadable = false
+    let details: Details?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text("Main processes only")
-                Spacer()
-                Text("Est. CPU power")
-            }.font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
             if let rates, !rates.isEmpty {
                 ForEach(rates) { rate in
                     HStack {
                         Text(rate.name).lineLimit(1)
                         Spacer()
-                        Text(rate.watts < 0.01 ? "<0.01 W" :
-                                rate.watts.formatted(.number.precision(.fractionLength(2))) + " W")
-                            .monospacedDigit()
+                        Text(format(rate.watts)).monospacedDigit().foregroundStyle(.secondary)
                     }.accessibilityElement(children: .combine)
                 }
             } else {
-                Text(rates == nil ? "Measuring for 5 seconds…" : "No readable CPU energy change")
+                Text(unreadable ? "CPU energy isn’t readable on this Mac" :
+                        rates == nil ? "Measuring…" : "No app CPU activity measured")
                     .foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
+            Text(details?.percentPerHour(watts: 1) == nil
+                 ? "Estimated CPU power of each app’s main process. Excludes GPU, display and helpers."
+                 : "Estimated battery %/h from CPU energy only. Excludes GPU, display and helpers.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .help("Top three readable app CPU estimates over five seconds. Excludes helpers, GPU and display. Not total battery draw.")
+        .help("Top three apps over five seconds, measured only while this list is open. Not total battery drain.")
         .task {
             var prior: [Int32: CPUSample] = [:]
             while !Task.isCancelled {
                 let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
                 let current = await AppRate.snapshot(apps.map(\.processIdentifier))
                 guard !Task.isCancelled else { return }
-                if !prior.isEmpty || rates != nil {
+                unreadable = current.isEmpty && !apps.isEmpty
+                if !prior.isEmpty {
                     let measured = apps.compactMap { app -> AppRate? in
                         let pid = app.processIdentifier
                         guard let name = app.localizedName, let previous = prior[pid],
@@ -87,12 +89,15 @@ struct Activity: View {
                         return AppRate(id: pid, name: name, watts: watts)
                     }
                     rates = Array(measured.sorted { $0.watts > $1.watts }.prefix(3))
-                } else if current.isEmpty {
-                    rates = []
                 }
                 prior = current
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
+    }
+
+    private func format(_ watts: Double) -> String {
+        if let rate = details?.percentPerHour(watts: watts) { return Details.percentPerHour(rate) }
+        return watts < 0.01 ? "<0.01 W" : watts.formatted(.number.precision(.fractionLength(2))) + " W"
     }
 }

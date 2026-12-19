@@ -58,3 +58,33 @@ for invalid in [
     precondition(invalid.watts(since: baseline) == nil)
 }
 print("Live power mode and per-app CPU energy validation passed")
+
+precondition(draining.clock == "5:20" && reading(minutes: 65).clock == "1:05" && plugged.clock == nil)
+precondition(plugged.onAdapter && !draining.onAdapter && !charging.onAdapter)
+
+let pack = Details(cycles: 213, designCapacity: 4_382, fullCapacity: 4_120, millivolts: 12_000,
+                   health: "Good", healthCondition: nil, temperature: 3_055, adapterWatts: 96)
+precondition(pack.capacityPercent == 94 && pack.condition == "Normal" && pack.cycleCount == 213)
+precondition(pack.celsius == 30.55 && pack.charger == 96)
+let cpuShare = pack.percentPerHour(watts: 1.6)!
+precondition(abs(cpuShare - 1.6 / 12 / 4.12 * 100) < 1e-9)
+precondition(Details.percentPerHour(cpuShare) == "3.2%/h")
+precondition(Details.percentPerHour(0.04) == "<0.1%/h" && Details.percentPerHour(12.4) == "12%/h")
+precondition(Details(health: "Good", healthCondition: "Check Battery").condition == "Service recommended")
+precondition(Details(health: "Fair").condition == "Limited capacity")
+precondition(Details(health: "Poor").condition == "Service recommended")
+precondition(Details(health: "Unexpected").condition == nil && Details().condition == nil)
+precondition(Details(designCapacity: 4_382, fullCapacity: 100).capacityPercent == nil)
+precondition(Details(designCapacity: 0, fullCapacity: 4_000).capacityPercent == nil)
+precondition(Details(designCapacity: 4_000, fullCapacity: 4_120).capacityPercent == 103)
+precondition(Details(cycles: -1, temperature: 99_999, adapterWatts: 0).cycleCount == nil)
+precondition(Details(temperature: 99_999).celsius == nil && Details(adapterWatts: 0).charger == nil)
+precondition(Details(fullCapacity: 4_120).percentPerHour(watts: 1) == nil)
+precondition(Details(fullCapacity: 4_120, millivolts: 900).percentPerHour(watts: 1) == nil)
+precondition(Details(fullCapacity: 100, millivolts: 12_000).percentPerHour(watts: 1) == nil)
+precondition(pack.percentPerHour(watts: -1) == nil)
+precondition(Stat.allCases.filter(\.enabledByDefault) == [.health, .condition, .cycles])
+precondition(Preference.defaults.count == 6 + Stat.allCases.count)
+precondition(Preference.defaults[Preference.menuPercent] as? Bool == true)
+precondition(Preference.defaults[Preference.menuWatts] as? Bool == false)
+print("Battery health, capacity, CPU %/h conversion and preference defaults passed")
