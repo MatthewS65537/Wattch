@@ -197,7 +197,6 @@ private func componentPower(_ gpuCounter: EnergyCounter?) async -> String {
 struct Activity: View {
     let colors: PanelColors
     @MainActor private static var recent: (date: Date, rates: [AppRate])?
-    @MainActor private static var baseline: [Int32: CPUSample] = [:]
 
     @MainActor private static func roots() -> [Int32: String] {
         var result = [Int32: String]()
@@ -207,10 +206,6 @@ struct Activity: View {
         return result
     }
 
-    @MainActor static func prepare() async {
-        let samples = await AppRate.snapshot(roots())
-        if !Task.isCancelled { baseline = samples }
-    }
     @State private var rates: [AppRate] = []
     @State private var status = "Measuring the first second…"
     @State private var signals = ""
@@ -269,12 +264,7 @@ struct Activity: View {
                 rates = recent.rates
                 status = "Updating · \(recent.date.formatted(date: .omitted, time: .standard))"
             }
-            var prior = Self.baseline
-            Self.baseline.removeAll()
-            if let last = prior.values.map(\.uptime).max(),
-               !(1_000_000_000...10_000_000_000).contains(DispatchTime.now().uptimeNanoseconds &- last) {
-                prior.removeAll()
-            }
+            var prior = [Int32: CPUSample]()
             var icons = [Int32: NSImage]()
             let gpuCounter = EnergyCounter(["GPU Energy"])
             var clock = mach_timebase_info_data_t()
@@ -282,6 +272,7 @@ struct Activity: View {
             let scale = Double(clock.numer) / Double(clock.denom)
             while !Task.isCancelled {
                 let current = await AppRate.snapshot(Self.roots())
+                guard !Task.isCancelled else { return }
                 let components = await componentPower(gpuCounter)
                 guard !Task.isCancelled else { return }
                 signals = components

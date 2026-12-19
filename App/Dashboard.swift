@@ -21,7 +21,6 @@ struct Dashboard: View {
     @Environment(\.colorSchemeContrast) private var contrast
     private var colors: PanelColors { PanelColors(dark: scheme == .dark, increased: contrast == .increased) }
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
-    @AppStorage(Preference.appsExpanded) private var appsExpanded = false
     @State private var healthPage = false
     @State private var display = DisplayReading()
     @State private var mode: PowerMode?
@@ -51,7 +50,6 @@ struct Dashboard: View {
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(colors.text)
         .background(colors.surface.ignoresSafeArea())
-        .task { if showApps && !appsExpanded { await Activity.prepare() } }
         .onChange(of: action.revision) { modeRevision += 1 }
         .alert(shortcut.isEmpty ? "Change power mode?" : "Run “\(shortcut)” in Shortcuts?", isPresented: Binding(get: { requested != nil }, set: { if !$0 { requested = nil } }), presenting: requested) { target in
             Button(shortcut.isEmpty ? "Continue" : "Run Shortcut") { action.run(target, shortcut: shortcut, profile: pendingProfile) }
@@ -186,7 +184,10 @@ struct Dashboard: View {
             if let message = action.message { Text(message).fixedSize(horizontal: false, vertical: true) }
             if showApps {
                 Divider()
-                apps
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("App energy").fontWeight(.semibold)
+                    Activity(colors: colors, details: details)
+                }
             }
         }
     }
@@ -336,30 +337,6 @@ struct Dashboard: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel("Wattch options")
-        }
-    }
-
-    private var apps: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                appsExpanded.toggle()
-            } label: {
-                HStack {
-                    Text("App energy").fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(colors.detail)
-                        .rotationEffect(.degrees(appsExpanded ? 90 : 0))
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(appsExpanded ? "Expanded" : "Collapsed")
-            .accessibilityHint("Shows estimated battery use by app from CPU energy")
-            if appsExpanded {
-                Activity(colors: colors, details: details)
-            }
         }
     }
 

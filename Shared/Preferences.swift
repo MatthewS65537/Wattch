@@ -53,7 +53,7 @@ enum Preference {
 
     static var defaults: [String: Any] {
         var values: [String: Any] = [menuPercent: true, menuTime: true, menuWatts: false,
-                                     chart: true, apps: true, appsExpanded: false]
+                                     chart: true, apps: true, appsExpanded: true]
         for stat in Stat.allCases { values[stat.key] = stat.enabledByDefault }
         return values
     }
