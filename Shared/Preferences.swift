@@ -95,6 +95,6 @@ extension Battery {
         let status = menuStatus(preferences)
         guard preferences[Preference.menuWatts] == true else { return status ?? "" }
         let rate = systemWatts.map { $0.formatted(.number.precision(.fractionLength($0 < 10 ? 1 : 0))) + "W" }
-        return [status, rate ?? "—W"].compactMap { $0 }.joined(separator: " ")
+        return [status, rate ?? "—W"].compactMap { $0 }.joined(separator: "  ")
     }
 }

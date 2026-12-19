@@ -184,7 +184,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             button.image = icon.image
             lastIcon = icon
         }
-        let title = battery?.compactTitle(preferences: preferences) ?? ""
+        let readings = battery?.compactTitle(preferences: preferences) ?? ""
+        let title = readings.isEmpty ? "" : " " + readings
         if button.title != title { button.title = title }
         let position: NSControl.ImagePosition = title.isEmpty ? .imageOnly : .imageLeading
         if button.imagePosition != position { button.imagePosition = position }
