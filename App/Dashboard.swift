@@ -27,6 +27,7 @@ struct Dashboard: View {
     @State private var mode: PowerMode?
     @State private var modeRevision = 0
     @ObservedObject private var action = ModeAction.shared
+    @ObservedObject private var updates = Updates.shared
     @State private var requested: PowerMode?
     @State private var profile: ModeProfile?
     @State private var pendingProfile: ModeProfile?
@@ -308,6 +309,7 @@ struct Dashboard: View {
             Spacer()
             Menu {
                 Button("Wattch Settings…", action: openSettings).keyboardShortcut(",")
+                Button("Check for Updates…") { updates.check() }.disabled(!updates.ready)
                 Button("Battery Settings…", action: PowerMode.openSettings)
                 Group {
                     Button("Copy Power Diagnostics") {
