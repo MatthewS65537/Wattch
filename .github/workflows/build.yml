@@ -77,7 +77,7 @@ jobs:
           s=Path("App/SettingsView.swift")
           s.write_text(s.read_text().replace("private var page = 0", "private var page = UserDefaults.standard.integer(forKey: \"previewPage\")"))
           d=Path("App/Dashboard.swift")
-          d.write_text(d.read_text().replace('private var healthPage = false','private var healthPage = UserDefaults.standard.bool(forKey: "showHealth")').replace('var controller: EnergyCounter?', '''if UserDefaults.standard.bool(forKey: "previewEnergy") {
+          d.write_text(d.read_text().replace("private struct ModeSlider","struct ModeSlider").replace('private var healthPage = false','private var healthPage = UserDefaults.standard.bool(forKey: "showHealth")').replace('var controller: EnergyCounter?', '''if UserDefaults.standard.bool(forKey: "previewEnergy") {
                           display = DisplayReading(label: "Display backlight", value: "2.6 W")
                           return
                       }

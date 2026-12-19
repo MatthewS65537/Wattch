@@ -30,6 +30,27 @@ struct Preview {
             window.orderOut(nil)
             window.contentView = nil
         }
+        var requests: [PowerMode] = []
+        let slider = NSHostingView(rootView: ModeSlider(choices: [.low, .automatic, .high], mode: .automatic) {
+            requests.append($0)
+        }.frame(width: 330, height: 40))
+        let test = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 330, height: 40), styleMask: [.titled], backing: .buffered, defer: false)
+        test.contentView = slider
+        test.makeKeyAndOrderFront(nil)
+        spin(0.3)
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) {
+            test.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 20), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: test.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            spin(0.08)
+            print("slider",type.rawValue,requests)
+        }
+        mouse(.leftMouseDown, 165)
+        mouse(.leftMouseDragged, 280)
+        precondition(requests.isEmpty)
+        mouse(.leftMouseUp, 280)
+        mouse(.leftMouseDown, 45)
+        mouse(.leftMouseUp, 45)
+        print("drag and click verified",requests == [.high,.low])
+        test.orderOut(nil)
         var full = Battery(current: 100, maximum: 100, onAC: true, charging: false, charged: true, emptyMinutes: nil, fullMinutes: nil, millivolts: 12600, milliamps: 0)
         full.systemWatts = 16.85
         full.source = "Instant · 0 mA"

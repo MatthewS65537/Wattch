@@ -166,7 +166,7 @@ struct Dashboard: View {
                 Text("No internal battery reported.")
             }
             Divider()
-            Label("Optimized Battery Charging", systemImage: "battery.75percent.bolt").font(.headline)
+            Label("Optimized Battery Charging", systemImage: "bolt.circle").font(.headline)
             Text(details?.optimizedStatus ?? "Not reported")
             Text("macOS can delay a full charge to reduce battery aging. Check whether it’s enabled in Battery Settings.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -328,6 +328,8 @@ private struct ModeSlider: View {
     let mode: PowerMode?
     let select: (PowerMode) -> Void
     @GestureState private var drag: PowerMode?
+    @FocusState private var focused: PowerMode?
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @Namespace private var track
@@ -342,13 +344,22 @@ private struct ModeSlider: View {
                         .frame(maxWidth: .infinity, minHeight: 28)
                         .background {
                             if selected {
-                                Capsule().fill(Color(nsColor: .controlBackgroundColor))
+                                Capsule().fill(scheme == .dark ? Color.white.opacity(0.20) : Color.white)
+                                    .overlay(Capsule().strokeBorder(.primary.opacity(0.15)))
                                     .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
                                     .matchedGeometryEffect(id: "thumb", in: track)
                             }
                         }
                 }
                 .buttonStyle(.plain)
+                .focused($focused, equals: choice)
+                .onMoveCommand { move in
+                    guard move == .left || move == .right,
+                          let index = choices.firstIndex(of: choice) else { return }
+                    let forward = (move == .right) == (direction == .leftToRight)
+                    let next = index + (forward ? 1 : -1)
+                    if choices.indices.contains(next) { focused = choices[next] }
+                }
                 .accessibilityLabel(choice.rawValue)
                 .accessibilityAddTraits(mode == choice ? .isSelected : [])
             }
