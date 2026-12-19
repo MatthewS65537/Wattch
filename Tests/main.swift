@@ -34,12 +34,12 @@ precondition(Battery.sensorWatts(type: "ioft", bytes: Array(repeating: 255, coun
 precondition(Details().optimizedStatus == "Not reported")
 precondition(Details(optimizedEngaged: false).optimizedStatus == "No active hold")
 precondition(Details(optimizedEngaged: true).optimizedStatus == "Charging on hold")
-let modes: [PowerMode] = [.low, .automatic, .high]
-precondition(PowerMode.snap(-10, width: 300, choices: modes) == .low)
-precondition(PowerMode.snap(100, width: 300, choices: modes) == .automatic)
-precondition(PowerMode.snap(320, width: 300, choices: modes) == .high)
+let snapChoices: [PowerMode] = [.low, .automatic, .high]
+precondition(PowerMode.snap(-10, width: 300, choices: snapChoices) == .low)
+precondition(PowerMode.snap(100, width: 300, choices: snapChoices) == .automatic)
+precondition(PowerMode.snap(320, width: 300, choices: snapChoices) == .high)
 precondition(PowerMode.snap(255, width: 300, choices: [.low, .automatic]) == .automatic)
-precondition(PowerMode.snap(5, width: 0, choices: modes) == nil)
+precondition(PowerMode.snap(5, width: 0, choices: snapChoices) == nil)
 precondition(gpuEnergy.watts(counter: 1000, unit: "mJ", time: 0) == nil)
 precondition(gpuEnergy.watts(counter: 9000, unit: "mJ", time: 2) == 4)
 precondition(gpuEnergy.watts(counter: 9000, unit: "mJ", time: 4) == nil)

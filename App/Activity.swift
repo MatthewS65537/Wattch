@@ -167,7 +167,18 @@ struct DisplayReading {
         } else {
             checks.append("No single readable DISP / DISP0 channel")
         }
-        let reason = sensors == nil ? "Sensor access unavailable" : "No valid sensor data"
+        let reason: String
+        if controller != nil {
+            reason = "No valid energy delta"
+        } else if sensors == nil {
+            reason = "Sensors inaccessible"
+        } else if checks.contains(where: { $0.hasSuffix(" zero") }) {
+            reason = "Zero or invalid readings"
+        } else if checks.prefix(4).allSatisfy({ $0.hasSuffix("unreadable") }) {
+            reason = "No readable sensor"
+        } else {
+            reason = "Invalid sensor data"
+        }
         return Self(value: first && controller != nil ? "Sampling…" : reason, diagnostics: checks.joined(separator: "; "))
     }
 }
@@ -203,7 +214,7 @@ struct Activity: View {
     @State private var status = "Measuring the first second…"
     @State private var signals = ""
     @State private var showingInfo = false
-    private let coverage = "The top three apps include readable direct helpers inside each app bundle. CPU estimates exclude GPU, displays and unreadable processes. GPU and built-in backlight watts appear only when sensors report them. Backlight excludes the rest of the display. When energy is unavailable, CPU usage is shown instead (100% is one core)."
+    private let coverage = "The top three apps include readable direct helpers inside each app bundle. CPU estimates exclude GPU, displays and unreadable processes. GPU watts require a readable sensor or energy counter. The separate display row measures only the named component. When energy is unavailable, CPU usage is shown instead (100% is one core)."
     let details: Details?
 
     var body: some View {
