@@ -1,13 +1,6 @@
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
-  <channel>
-    <title>Wattch</title>
-    <link>https://github.com/MatthewS65537/Wattch</link>
-    <description>No updates available for Wattch 0.1.0-alpha.2 (build 2).</description>
-    <sparkle:bundleIdentifier>com.matthews65537.Wattch</sparkle:bundleIdentifier>
-  </channel>
-</rss><!-- sparkle-signatures:
-edSignature: qjoFP1bWBJQP3YsdvgnJrJKgB5pzVsvdTUu7lV/q9OqGQuwnkz6mq5p0WqiLmv3mv9AdLcfBRd7zKGzQC1hnCA==
-length: 663
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Wattch</title><sparkle:bundleIdentifier>com.matthews65537.Wattch</sparkle:bundleIdentifier><item><title>Wattch 0.1.0-alpha.3</title><sparkle:version>3</sparkle:version><sparkle:shortVersionString>0.1.0-alpha.3</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion><sparkle:channel>preview</sparkle:channel><enclosure url="https://github.com/MatthewS65537/Wattch/releases/download/v0.1.0-alpha.3/Wattch-0.1.0-alpha.3-universal.zip" type="application/octet-stream" length="2059291" sparkle:edSignature="fRJ+0yeX+hrjAnRhFDtrTjVnvMQ16is2agO6OlDt4xsjm3v4kkXoT/stQWc/7dubLG60XWsdP8lJzQnsIIt/Bw=="></enclosure></item></channel></rss><!-- sparkle-signatures:
+edSignature: cLSx8oBgyxe/Smq2OICYs59hhYp1pU45CIQmdSP7QmIXvWfLTkB5fOIZV/jhXeyv6C2fxKC0FZ3lK1EaC0WlDA==
+length: 1059
 -->
