@@ -195,6 +195,7 @@ private func componentPower(_ gpuCounter: EnergyCounter?) async -> String {
 }
 
 struct Activity: View {
+    let colors: PanelColors
     @MainActor private static var recent: (date: Date, rates: [AppRate])?
     @MainActor private static var baseline: [Int32: CPUSample] = [:]
 
@@ -230,11 +231,12 @@ struct Activity: View {
                 .help(coverage)
                 .popover(isPresented: $showingInfo) {
                     Text(coverage).frame(width: 240).fixedSize(horizontal: false, vertical: true).padding()
+                        .foregroundStyle(colors.text).background(colors.surface.ignoresSafeArea())
                 }
                 Spacer(minLength: 0)
                 Text(signals)
             }
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout).foregroundStyle(colors.detail)
             ForEach(rates) { rate in
                 HStack(spacing: 8) {
                     Group {
@@ -247,7 +249,7 @@ struct Activity: View {
                     Text(rate.name).lineLimit(1)
                     if rate.helpers > 0 {
                         Text(rate.helpers == 1 ? "1 helper" : "\(rate.helpers) helpers")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize()
+                            .font(.caption).foregroundStyle(colors.detail).fixedSize()
                     }
                     Spacer(minLength: 0)
                     Text(rate.value).monospacedDigit().fontWeight(.medium).fixedSize()

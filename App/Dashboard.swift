@@ -1,6 +1,25 @@
 import SwiftUI
 
+struct PanelColors {
+    let dark: Bool
+    let increased: Bool
+
+    var surface: Color { Color(white: increased ? (dark ? 0 : 1) : (dark ? 0.13 : 0.97)) }
+    var text: Color { Color(white: dark ? 1 : 0.06) }
+    var detail: Color { increased ? text : Color(white: dark ? 0.79 : 0.32) }
+    var track: Color { Color(white: dark ? 0.21 : 0.89) }
+    var selection: Color { Color(white: dark ? 0.08 : 1) }
+    var outline: Color { increased ? text : Color(white: dark ? 0.66 : 0.45) }
+    var link: Color {
+        if increased { return text }
+        return dark ? Color(red: 0.45, green: 0.78, blue: 1) : Color(red: 0, green: 0.31, blue: 0.68)
+    }
+}
+
 struct Dashboard: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var colors: PanelColors { PanelColors(dark: scheme == .dark, increased: contrast == .increased) }
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.appsExpanded) private var appsExpanded = false
     @State private var healthPage = false
@@ -29,6 +48,8 @@ struct Dashboard: View {
         .frame(width: 368)
         .frame(maxHeight: 600)
         .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(colors.text)
+        .background(colors.surface.ignoresSafeArea())
         .task { if showApps && !appsExpanded { await Activity.prepare() } }
         .onChange(of: action.revision) { modeRevision += 1 }
         .alert(shortcut.isEmpty ? "Change power mode?" : "Run “\(shortcut)” in Shortcuts?", isPresented: Binding(get: { requested != nil }, set: { if !$0 { requested = nil } }), presenting: requested) { target in
@@ -65,10 +86,14 @@ struct Dashboard: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            Picker("Page", selection: $healthPage) {
-                Text("Everyday").tag(false)
-                Text("Battery Health").tag(true)
-            }.labelsHidden().pickerStyle(.segmented)
+            HStack(spacing: 0) {
+                pageButton("Everyday", health: false)
+                pageButton("Battery Health", health: true)
+            }
+            .padding(3)
+            .background(colors.track, in: RoundedRectangle(cornerRadius: 9))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Page")
             if healthPage {
                 health
             } else {
@@ -77,6 +102,32 @@ struct Dashboard: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
+    }
+
+    private func pageButton(_ title: String, health: Bool) -> some View {
+        let selected = healthPage == health
+        return Button {
+            healthPage = health
+        } label: {
+            Text(title)
+                .fontWeight(selected ? .semibold : .regular)
+                .frame(maxWidth: .infinity, minHeight: 24)
+                .contentShape(Rectangle())
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 6).fill(colors.selection)
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(colors.outline, lineWidth: colors.increased ? 2 : 1))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func settingsLink(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).underline().foregroundStyle(colors.link)
+        }.buttonStyle(.plain)
     }
 
     private var everyday: some View {
@@ -101,12 +152,12 @@ struct Dashboard: View {
                 if battery.watts == nil {
                     Text("Battery flow unavailable")
                 } else if battery.watts == 0 {
-                    Text("Battery idle · 0 W net").foregroundStyle(.secondary)
+                    Text("Battery idle · 0 W net").foregroundStyle(colors.detail)
                 } else if battery.systemWatts != nil {
                     Text("\(battery.rateLabel) · \(battery.rate)").fontWeight(.medium)
                 }
                 if showChart, !history.samples.isEmpty {
-                    Trace(history: history, date: date).frame(height: 70)
+                    Trace(colors: colors, history: history, date: date).frame(height: 70)
                 }
             } else {
                 Text("No internal battery reported by macOS or the battery sensor.")
@@ -114,7 +165,7 @@ struct Dashboard: View {
             HStack {
                 Label(display.label, systemImage: "display")
                 Spacer()
-                Text(display.value).monospacedDigit().foregroundStyle(.secondary)
+                Text(display.value).monospacedDigit().foregroundStyle(colors.detail)
             }
             .font(.callout)
             .help("Built-in backlight or chip display controller only, not total panel power. " + display.diagnostics)
@@ -157,12 +208,12 @@ struct Dashboard: View {
                         }
                     }
                     .padding(12)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                    .background(colors.track, in: RoundedRectangle(cornerRadius: 12))
                 } else {
-                    Button("Choose battery details…", action: openSettings).buttonStyle(.link)
+                    settingsLink("Choose battery details…", action: openSettings)
                 }
                 Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
-                    .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.callout).foregroundStyle(colors.detail).textSelection(.enabled)
             } else {
                 Text("No internal battery reported.")
             }
@@ -170,8 +221,8 @@ struct Dashboard: View {
             Label("Optimized Battery Charging", systemImage: "bolt.circle").font(.headline)
             Text(details?.optimizedStatus ?? "Not reported")
             Text("macOS can delay a full charge to reduce battery aging. Check whether it’s enabled in Battery Settings.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Open Battery Settings…", action: PowerMode.openSettings)
+                .font(.callout).foregroundStyle(colors.detail).fixedSize(horizontal: false, vertical: true)
+            settingsLink("Open Battery Settings…", action: PowerMode.openSettings)
         }
     }
 
@@ -180,11 +231,11 @@ struct Dashboard: View {
             HStack {
                 Text("Power mode").fontWeight(.semibold)
                 Spacer()
-                Button("Battery Settings…", action: PowerMode.openSettings).buttonStyle(.link)
+                settingsLink("Battery Settings…", action: PowerMode.openSettings)
             }
             let choices = PowerMode.choices.filter { profile?.command($0) != nil || $0.shortcut != nil || $0 == mode }
             if choices.count > 1 {
-                ModeSlider(choices: choices, mode: mode) { target in
+                ModeSlider(colors: colors, choices: choices, mode: mode) { target in
                     guard mode != target, !action.busy else { return }
                     shortcut = target.shortcut ?? ""
                     pendingProfile = profile
@@ -193,7 +244,7 @@ struct Dashboard: View {
             } else if let mode, mode != .unknown {
                 Text("\(mode.rawValue) · Change in Battery Settings").font(.callout)
             } else {
-                Text(mode?.rawValue ?? "Checking mode…").font(.callout).foregroundStyle(.secondary)
+                Text(mode?.rawValue ?? "Checking mode…").font(.callout).foregroundStyle(colors.detail)
             }
         }
     }
@@ -203,7 +254,7 @@ struct Dashboard: View {
             if let battery {
                 Image(systemName: battery.symbol).accessibilityHidden(true)
                 Text(battery.level).fontWeight(.semibold)
-                if battery.state != .full { Text(battery.state.rawValue).foregroundStyle(.secondary) }
+                if battery.state != .full { Text(battery.state.rawValue).foregroundStyle(colors.detail) }
             } else {
                 Text("Battery unavailable")
             }
@@ -253,7 +304,7 @@ struct Dashboard: View {
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(colors.detail)
                         .rotationEffect(.degrees(appsExpanded ? 90 : 0))
                 }
                 .contentShape(Rectangle())
@@ -262,7 +313,7 @@ struct Dashboard: View {
             .accessibilityValue(appsExpanded ? "Expanded" : "Collapsed")
             .accessibilityHint("Shows estimated battery use by app from CPU energy")
             if appsExpanded {
-                Activity(details: details)
+                Activity(colors: colors, details: details)
             }
         }
     }
@@ -325,12 +376,12 @@ struct Dashboard: View {
 }
 
 private struct ModeSlider: View {
+    let colors: PanelColors
     let choices: [PowerMode]
     let mode: PowerMode?
     let select: (PowerMode) -> Void
     @GestureState private var drag: PowerMode?
     @FocusState private var focused: PowerMode?
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @Namespace private var track
@@ -345,9 +396,8 @@ private struct ModeSlider: View {
                         .frame(maxWidth: .infinity, minHeight: 28)
                         .background {
                             if selected {
-                                Capsule().fill(scheme == .dark ? Color.white.opacity(0.20) : Color.white)
-                                    .overlay(Capsule().strokeBorder(.primary.opacity(0.15)))
-                                    .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                                Capsule().fill(colors.selection)
+                                    .overlay(Capsule().strokeBorder(colors.outline, lineWidth: colors.increased ? 2 : 1))
                                     .matchedGeometryEffect(id: "thumb", in: track)
                             }
                         }
@@ -381,21 +431,20 @@ private struct ModeSlider: View {
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: drag ?? mode)
         .padding(3)
-        .background(.quaternary, in: Capsule())
+        .background(colors.track, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Power mode")
     }
 }
 
 private struct Trace: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    let colors: PanelColors
     let history: History
     let date: Date
 
     private var ink: Color {
-        if contrast == .increased { return .primary }
-        return scheme == .dark ? Color(red: 0.36, green: 0.89, blue: 0.81)
+        if colors.increased { return colors.text }
+        return colors.dark ? Color(red: 0.36, green: 0.89, blue: 0.81)
                                : Color(red: 0, green: 0.39, blue: 0.36)
     }
 
@@ -412,12 +461,12 @@ private struct Trace: View {
                         grid.move(to: CGPoint(x: 0, y: y))
                         grid.addLine(to: CGPoint(x: size.width, y: y))
                     }
-                    context.stroke(grid, with: .color(.primary.opacity(0.18)),
+                    context.stroke(grid, with: .color(colors.text.opacity(0.12)),
                                    style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                     var baseline = Path()
                     baseline.move(to: CGPoint(x: 0, y: size.height - 4))
                     baseline.addLine(to: CGPoint(x: size.width, y: size.height - 4))
-                    context.stroke(baseline, with: .color(.primary.opacity(0.18)), lineWidth: 1)
+                    context.stroke(baseline, with: .color(colors.text.opacity(0.12)), lineWidth: 1)
 
                     func point(_ sample: History.Sample) -> CGPoint {
                         CGPoint(x: 4 + (size.width - 8) * (1 - date.timeIntervalSince(sample.date) / History.window),
@@ -446,7 +495,7 @@ private struct Trace: View {
                         area.closeSubpath()
                     }
                     context.fill(area, with: .linearGradient(
-                        Gradient(colors: [ink.opacity(0.24), ink.opacity(0)]),
+                        Gradient(colors: [ink.opacity(0.14), ink.opacity(0)]),
                         startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
                     context.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                     if let end = history.samples.last {
@@ -471,7 +520,7 @@ private struct Trace: View {
             }.padding(.bottom, 14)
         }
         .font(.system(size: 12))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(colors.detail)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count == 0 ? "No power readings" :
             "\(history.label), last 15 minutes, \(count) readings, peak \(peak.formatted(.number.precision(.fractionLength(1)))) watts")
