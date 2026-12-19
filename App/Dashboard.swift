@@ -104,8 +104,10 @@ struct Dashboard: View {
                             .font(.callout).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
-                    .font(.callout).textSelection(.enabled)
+                if battery.watts != 0 {
+                    Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
+                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                }
             } else {
                 Text("No internal battery reported by macOS or the battery sensor.")
             }
@@ -252,7 +254,7 @@ struct Dashboard: View {
     private func cell(_ stat: Stat, battery: Battery) -> some View {
         let (value, help) = reading(stat, battery: battery)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(stat == .charger ? "Charger rating" : stat.title).font(.system(size: 12))
+            Text(stat == .charger ? "Charger rating" : stat.title).font(.system(size: 12)).foregroundStyle(.secondary)
             Text(value ?? "").font(.system(size: 14, weight: .semibold)).monospacedDigit()
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }

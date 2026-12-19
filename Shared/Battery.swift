@@ -32,6 +32,11 @@ struct Battery {
         systemWatts.map { $0.formatted(.number.precision(.fractionLength(1))) + " W" }
     }
 
+    func menuTitle(percent: Bool, time: Bool, power: Bool) -> String {
+        [percent ? level : nil, time ? statusTime : nil, power ? systemRate ?? "— W" : nil]
+            .compactMap { $0 }.joined(separator: "  ")
+    }
+
     static func systemLoad(_ milliwatts: Int?) -> Double? {
         guard let milliwatts, (100...500_000).contains(milliwatts) else { return nil }
         return Double(milliwatts) / 1_000

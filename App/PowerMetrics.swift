@@ -1,5 +1,26 @@
 import Foundation
 
+struct GPUEnergy {
+    private var last: (counter: Int64, unit: String, time: TimeInterval)?
+
+    mutating func watts(counter: Int64, unit: String, time: TimeInterval) -> Double? {
+        guard counter >= 0 else { last = nil; return nil }
+        defer { last = (counter, unit, time) }
+        guard let last, last.unit == unit, counter > last.counter,
+              (0.5...15).contains(time - last.time) else { return nil }
+        let scale: Double
+        switch unit {
+        case "nJ": scale = 1e-9
+        case "uJ", "µJ": scale = 1e-6
+        case "mJ": scale = 1e-3
+        case "J": scale = 1
+        default: return nil
+        }
+        let result = Double(counter - last.counter) * scale / (time - last.time)
+        return result <= 500 ? result : nil
+    }
+}
+
 enum PowerMode: String {
     case automatic = "Automatic"
     case high = "High Power"

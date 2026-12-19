@@ -27,6 +27,13 @@ for bad: Int64 in [0, Int64.min, 65535, 2000, -30000] {
 }
 precondition(reading(true, charging: true).watts == nil)
 let start = Date(timeIntervalSince1970: 0)
+var gpuEnergy = GPUEnergy()
+precondition(gpuEnergy.watts(counter: 1000, unit: "mJ", time: 0) == nil)
+precondition(gpuEnergy.watts(counter: 9000, unit: "mJ", time: 2) == 4)
+precondition(gpuEnergy.watts(counter: 9000, unit: "mJ", time: 4) == nil)
+precondition(gpuEnergy.watts(counter: 500, unit: "mJ", time: 6) == nil)
+precondition(gpuEnergy.watts(counter: 600, unit: "unknown", time: 8) == nil)
+precondition(gpuEnergy.watts(counter: 700, unit: "unknown", time: 10) == nil)
 var history = History()
 for i in 0...3600 {
     history.record(draining, at: start.addingTimeInterval(Double(i)))
@@ -147,6 +154,9 @@ var loaded = idle
 loaded.systemWatts = Battery.systemLoad(16850)
 precondition(loaded.statusTime == "Full" && loaded.watts == 0 && loaded.systemWatts == 16.85)
 precondition(loaded.systemRate != loaded.rate && idle.systemRate == nil)
+precondition(loaded.menuTitle(percent: true, time: true, power: true) == "100%  Full  " + loaded.systemRate!)
+precondition(idle.menuTitle(percent: false, time: false, power: true) == "— W")
+precondition(charging.menuTitle(percent: false, time: true, power: false) == "1h 25m until full")
 precondition(draining.statusTime == "5h 20m left" && charging.statusTime == "1h 25m until full")
 precondition(plugged.statusTime == "Plugged in" && reading(minutes: nil).statusTime == "Estimating…")
 precondition(Battery.sensorWatts(type: "flt ", bytes: [0, 0, 128, 65]) == 16)

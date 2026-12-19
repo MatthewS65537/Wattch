@@ -161,10 +161,9 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             button.image = Self.icon(symbol, plug: plug)
             lastSymbol = symbol + "\(plug)"
         }
-        let title = [preferences[Preference.menuPercent] == true ? battery?.level ?? "—" : nil,
-                     preferences[Preference.menuTime] == true ? battery?.statusTime : nil,
-                     preferences[Preference.menuWatts] == true ? battery?.systemRate ?? "— W" : nil]
-            .compactMap { $0 }.joined(separator: "  ")
+        let title = battery?.menuTitle(percent: preferences[Preference.menuPercent] == true,
+                                       time: preferences[Preference.menuTime] == true,
+                                       power: preferences[Preference.menuWatts] == true) ?? "—"
         if button.title != title {
             button.title = title
             button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading

@@ -50,6 +50,12 @@ struct Preview {
         try render(dashboard(full,pack), "energy", true)
         UserDefaults.standard.set(false, forKey: Preference.appsExpanded)
         try render(dashboard(full,pack), "full", true)
+        var charging = Battery(current: 72, maximum: 100, onAC: true, charging: true, charged: false, emptyMinutes: nil, fullMinutes: 85, millivolts: 12600, milliamps: 2150)
+        charging.systemWatts = 11.4
+        charging.source = "Instant · 2150 mA"
+        var partial = pack
+        partial.remainingCapacity = 4018
+        try render(dashboard(charging,partial), "charging", false)
         var missing = Battery(current: 100, maximum: 100, onAC: true, charging: false, charged: true, emptyMinutes: nil, fullMinutes: nil)
         missing.source = "No battery voltage"
         try render(dashboard(missing,Details(cycles:232,adapterWatts:94)), "missing", false)
@@ -68,5 +74,18 @@ struct Preview {
         portable.adapterWatts = nil
         portable.remainingCapacity = 4018
         try render(dashboard(drain,portable), "chart", false, 2.0)
+        drain.systemWatts = 11.9
+        let samples = [full, charging, drain, missing]
+        try render(VStack(alignment: .leading, spacing: 16) {
+            ForEach(samples.indices, id: \.self) { index in
+                let sample = samples[index]
+                HStack(spacing: 5) {
+                    Image(systemName: sample.symbol)
+                    if sample.onAdapter { Image(systemName: "powerplug.fill").font(.caption2) }
+                    Text(sample.menuTitle(percent: true, time: true, power: true))
+                        .font(.system(size: 13, weight: .medium)).monospacedDigit()
+                }
+            }
+        }.padding(), "menu", true)
     }
 }

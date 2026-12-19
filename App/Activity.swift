@@ -75,10 +75,66 @@ private struct AppRate: Identifiable {
     }
 }
 
-private func componentPower() async -> String {
-    guard let sensors = PowerSensors() else { return "" }
-    let gpu = sensors.watts("PG0C") ?? sensors.watts("PG0R") ?? sensors.watts("PCGC")
-    let backlight = sensors.watts("PBwo") ?? sensors.watts("PDBR")
+private final class GPUCounter {
+    private typealias Channels = @convention(c) (CFString, CFString?, UInt64, UInt64, UInt64) -> Unmanaged<CFDictionary>?
+    private typealias Subscribe = @convention(c) (CFTypeRef?, CFMutableDictionary, UnsafeMutablePointer<Unmanaged<CFMutableDictionary>?>, UInt64, CFTypeRef?) -> Unmanaged<CFTypeRef>?
+    private typealias Sample = @convention(c) (CFTypeRef, CFMutableDictionary, CFTypeRef?) -> Unmanaged<CFDictionary>?
+    private typealias Label = @convention(c) (CFDictionary) -> Unmanaged<CFString>?
+    private typealias Counter = @convention(c) (CFDictionary, Int32) -> Int64
+    private static let library = dlopen("/usr/lib/libIOReport.dylib", RTLD_LAZY | RTLD_LOCAL)
+    private let subscription: CFTypeRef
+    private let channels: CFMutableDictionary
+    private let sample: Sample
+    private let name: Label
+    private let unit: Label
+    private let counter: Counter
+    private var energy = GPUEnergy()
+
+    init?() {
+        guard let library = Self.library else { return nil }
+        func symbol<T>(_ key: String, _ type: T.Type) -> T? {
+            guard let address = dlsym(library, key) else { return nil }
+            return unsafeBitCast(address, to: type)
+        }
+        guard let copy = symbol("IOReportCopyChannelsInGroup", Channels.self),
+              let subscribe = symbol("IOReportCreateSubscription", Subscribe.self),
+              let sample = symbol("IOReportCreateSamples", Sample.self),
+              let name = symbol("IOReportChannelGetChannelName", Label.self),
+              let unit = symbol("IOReportChannelGetUnitLabel", Label.self),
+              let counter = symbol("IOReportSimpleGetIntegerValue", Counter.self),
+              let group = copy("Energy Model" as CFString, nil, 0, 0, 0)?.takeRetainedValue(),
+              let request = CFDictionaryCreateMutableCopy(nil, 0, group),
+              let items = (group as NSDictionary)["IOReportChannels"] as? [NSDictionary] else { return nil }
+        let gpu = items.filter { name($0 as CFDictionary)?.takeUnretainedValue() as String? == "GPU Energy" }
+        guard gpu.count == 1 else { return nil }
+        (request as NSMutableDictionary)["IOReportChannels"] = gpu
+        var subscribed: Unmanaged<CFMutableDictionary>?
+        let handle = subscribe(nil, request, &subscribed, 0, nil)?.takeRetainedValue()
+        let selected = subscribed?.takeRetainedValue()
+        guard let handle, let selected else { return nil }
+        subscription = handle
+        channels = selected
+        self.sample = sample
+        self.name = name
+        self.unit = unit
+        self.counter = counter
+    }
+
+    func watts() -> Double? {
+        guard let values = sample(subscription, channels, nil)?.takeRetainedValue(),
+              let items = (values as NSDictionary)["IOReportChannels"] as? [NSDictionary],
+              items.count == 1, let item = items.first,
+              name(item as CFDictionary)?.takeUnretainedValue() as String? == "GPU Energy",
+              let label = unit(item as CFDictionary)?.takeUnretainedValue() else { return nil }
+        return energy.watts(counter: counter(item as CFDictionary, 0), unit: label as String,
+                            time: ProcessInfo.processInfo.systemUptime)
+    }
+}
+
+private func componentPower(_ gpuCounter: GPUCounter?) async -> String {
+    let sensors = PowerSensors()
+    let gpu = gpuCounter?.watts() ?? sensors?.watts("PG0C") ?? sensors?.watts("PG0R") ?? sensors?.watts("PCGC")
+    let backlight = sensors?.watts("PBwo") ?? sensors?.watts("PDBR")
     func label(_ name: String, _ watts: Double?) -> String? {
         guard let watts else { return nil }
         let value = watts < 0.1 ? "<0.1" : watts.formatted(.number.precision(.fractionLength(1)))
@@ -167,12 +223,13 @@ struct Activity: View {
                 prior.removeAll()
             }
             var icons = [Int32: NSImage]()
+            let gpuCounter = GPUCounter()
             var clock = mach_timebase_info_data_t()
             mach_timebase_info(&clock)
             let scale = Double(clock.numer) / Double(clock.denom)
             while !Task.isCancelled {
                 let current = await AppRate.snapshot(Self.roots())
-                let components = await componentPower()
+                let components = await componentPower(gpuCounter)
                 guard !Task.isCancelled else { return }
                 signals = components
                 if prior.isEmpty && !current.isEmpty {
