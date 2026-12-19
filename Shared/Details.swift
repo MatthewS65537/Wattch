@@ -11,6 +11,15 @@ struct Details: Equatable {
     var temperature: Int?
     var adapterWatts: Int?
     var reportedHealth: Int?
+    var optimizedEngaged: Bool?
+
+    var optimizedStatus: String {
+        switch optimizedEngaged {
+        case true: return "Charging on hold"
+        case false: return "No active hold"
+        case nil: return "Not reported"
+        }
+    }
 
     static func ratedCapacity(_ value: Int?) -> Int? {
         value.flatMap { (500...40_000).contains($0) ? $0 : nil }

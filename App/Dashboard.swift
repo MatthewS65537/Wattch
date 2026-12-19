@@ -3,6 +3,8 @@ import SwiftUI
 struct Dashboard: View {
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.appsExpanded) private var appsExpanded = false
+    @State private var healthPage = false
+    @State private var display = DisplayReading()
     @State private var mode: PowerMode?
     @State private var modeRevision = 0
     @ObservedObject private var action = ModeAction.shared
@@ -63,6 +65,22 @@ struct Dashboard: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+            Picker("Page", selection: $healthPage) {
+                Text("Everyday").tag(false)
+                Text("Battery Health").tag(true)
+            }.labelsHidden().pickerStyle(.segmented)
+            if healthPage {
+                health
+            } else {
+                everyday
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+    }
+
+    private var everyday: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if let battery {
                 HStack(alignment: .firstTextBaseline) {
                     metric(battery.minutes == nil ? battery.statusTime : battery.duration,
@@ -89,27 +107,26 @@ struct Dashboard: View {
                 if showChart, let watts = battery.watts, watts > 0, history.samples.count >= 2 {
                     Trace(history: history, date: date).frame(height: 70)
                 }
-                if !stats.isEmpty {
-                    Divider()
-                    let available = stats.filter { reading($0, battery: battery).value != nil }
-                    let missing = stats.filter { !available.contains($0) }
-                    if !available.isEmpty {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: min(available.count, 3)),
-                                  alignment: .leading, spacing: 10) {
-                            ForEach(available) { stat in cell(stat, battery: battery) }
-                        }
-                    }
-                    if !missing.isEmpty {
-                        Text("Not reported: " + missing.map { $0.title.lowercased() }.joined(separator: ", "))
-                            .font(.callout).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                if battery.watts != 0 {
-                    Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
-                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                }
             } else {
                 Text("No internal battery reported by macOS or the battery sensor.")
+            }
+            HStack {
+                Label(display.label, systemImage: "display")
+                Spacer()
+                Text(display.value).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .font(.callout)
+            .help("Built-in backlight or chip display controller only, not total panel power. " + display.diagnostics)
+            .task {
+                var controller: EnergyCounter?
+                var attempted = false
+                while !Task.isCancelled {
+                    let first = !attempted
+                    let sample = await DisplayReading.sample(controller: &controller, attempted: &attempted)
+                    guard !Task.isCancelled else { return }
+                    display = sample
+                    try? await Task.sleep(for: .seconds(first && controller != nil ? 2 : 10))
+                }
             }
             Divider()
             modeControls
@@ -119,8 +136,42 @@ struct Dashboard: View {
                 apps
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+    }
+
+    private var health: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let battery {
+                if !stats.isEmpty {
+                    VStack(spacing: 9) {
+                        ForEach(stats) { stat in
+                            let item = reading(stat, battery: battery)
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(stat == .health ? "Maximum capacity" : stat == .charger ? "Charger rating" : stat.title)
+                                Spacer()
+                                Text(item.value ?? "Not reported").fontWeight(.medium).monospacedDigit()
+                                    .multilineTextAlignment(.trailing)
+                            }
+                            .help(item.help)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .padding(12)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+                } else {
+                    Button("Choose battery details…", action: openSettings).buttonStyle(.link)
+                }
+                Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
+                    .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            } else {
+                Text("No internal battery reported.")
+            }
+            Divider()
+            Label("Optimized Battery Charging", systemImage: "battery.75percent.bolt").font(.headline)
+            Text(details?.optimizedStatus ?? "Not reported")
+            Text("macOS can delay a full charge to reduce battery aging. Check whether it’s enabled in Battery Settings.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Open Battery Settings…", action: PowerMode.openSettings)
+        }
     }
 
     private var modeControls: some View {
@@ -132,15 +183,12 @@ struct Dashboard: View {
             }
             let choices = PowerMode.choices.filter { profile?.command($0) != nil || $0.shortcut != nil || $0 == mode }
             if choices.count > 1 {
-                Picker("Power mode", selection: Binding(get: { mode ?? .unknown }, set: { target in
-                    guard mode != target else { return }
+                ModeSlider(choices: choices, mode: mode) { target in
+                    guard mode != target, !action.busy else { return }
                     shortcut = target.shortcut ?? ""
                     pendingProfile = profile
                     requested = target
-                })) {
-                    ForEach(choices, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden().pickerStyle(.segmented).disabled(action.busy)
+                }.disabled(action.busy)
             } else if let mode, mode != .unknown {
                 Text("\(mode.rawValue) · Change in Battery Settings").font(.callout)
             } else {
@@ -162,13 +210,15 @@ struct Dashboard: View {
             Menu {
                 Button("Wattch Settings…", action: openSettings).keyboardShortcut(",")
                 Button("Battery Settings…", action: PowerMode.openSettings)
-                if let battery {
+                Group {
                     Button("Copy Power Diagnostics") {
                         let text = """
-                        \(battery.summary)
-                        Battery: \(battery.source), \(details?.millivolts.map(String.init) ?? "—") mV
-                        SystemLoad: \(battery.telemetryMW.map(String.init) ?? "—") mW
-                        System source: \(battery.systemWatts == nil ? "unavailable" : battery.systemSource)
+                        \(battery?.summary ?? "No battery")
+                        Battery: \(battery?.source ?? "—"), \(details?.millivolts.map(String.init) ?? "—") mV
+                        SystemLoad: \(battery?.telemetryMW.map(String.init) ?? "—") mW
+                        System source: \(battery?.systemWatts == nil ? "unavailable" : battery?.systemSource ?? "—")
+                        \(display.label): \(display.value) (last Everyday sample); \(display.diagnostics)
+                        Optimized charging: \(details?.optimizedStatus ?? "Not reported")
                         Adapter rating: \(details?.charger.map(String.init) ?? "—") W
                         Mode: \(mode?.rawValue ?? "—"), profile: \(profile?.source ?? "—"), high supported: \(profile?.high == true)
                         """
@@ -251,17 +301,6 @@ struct Dashboard: View {
         return (value, help)
     }
 
-    private func cell(_ stat: Stat, battery: Battery) -> some View {
-        let (value, help) = reading(stat, battery: battery)
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(stat == .charger ? "Charger rating" : stat.title).font(.system(size: 12)).foregroundStyle(.secondary)
-            Text(value ?? "").font(.system(size: 14, weight: .semibold)).monospacedDigit()
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-        .help(help)
-    }
-
     private func metric(_ value: String, _ label: String, size: CGFloat, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 4) {
             Text(styled(value, size: size))
@@ -281,6 +320,58 @@ struct Dashboard: View {
             }
         }
         return text
+    }
+}
+
+private struct ModeSlider: View {
+    let choices: [PowerMode]
+    let mode: PowerMode?
+    let select: (PowerMode) -> Void
+    @GestureState private var drag: PowerMode?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+    @Namespace private var track
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(choices, id: \.self) { choice in
+                let selected = (drag ?? mode) == choice
+                Button { select(choice) } label: {
+                    Text(choice == .low ? "Low" : choice == .high ? "High" : "Automatic")
+                        .fontWeight(selected ? .semibold : .regular)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .background {
+                            if selected {
+                                Capsule().fill(Color(nsColor: .controlBackgroundColor))
+                                    .shadow(color: .black.opacity(0.16), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "thumb", in: track)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(choice.rawValue)
+                .accessibilityAddTraits(mode == choice ? .isSelected : [])
+            }
+        }
+        .overlay {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let snap: (CGFloat) -> PowerMode? = { x in
+                    PowerMode.snap(direction == .rightToLeft ? width - x : x, width: width, choices: choices)
+                }
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .updating($drag) { value, state, _ in state = snap(value.location.x) }
+                        .onEnded { value in
+                            if let target = snap(value.location.x) { select(target) }
+                        })
+            }.accessibilityHidden(true)
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: drag ?? mode)
+        .padding(3)
+        .background(.quaternary, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Power mode")
     }
 }
 

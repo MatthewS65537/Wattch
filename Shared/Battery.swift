@@ -45,6 +45,8 @@ struct Battery {
     static func sensorWatts(type: String, bytes: [UInt8]) -> Double? {
         let watts: Double
         switch (type, bytes.count) {
+        case ("ioft", 8):
+            watts = Double(UInt64(littleEndian: bytes.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) })) / 65536
         case ("flt ", 4):
             watts = Double(bytes.withUnsafeBytes { $0.loadUnaligned(as: Float.self) })
         case ("sp78", 2), ("sp96", 2), ("sp87", 2):
