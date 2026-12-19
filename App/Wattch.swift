@@ -82,15 +82,15 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     @objc private func preferencesChanged() {
         let current = Preference.snapshot(defaults)
         guard current != preferences else { return }
-        let wattsChanged = current[Preference.menuWatts] != preferences[Preference.menuWatts]
         preferences = current
         render()
-        if wattsChanged { schedule() }
+        schedule()
     }
 
     private func schedule() {
         timer?.invalidate()
-        guard !sleeping, preferences[Preference.menuWatts] == true || popover != nil || notifications == nil else { return }
+        let waiting = preferences[Preference.menuTime] == true && battery?.awaitingTime == true
+        guard !sleeping, waiting || preferences[Preference.menuWatts] == true || popover != nil || notifications == nil else { return }
         let interval: TimeInterval = popover == nil ? 60 : 10
         timer = Timer.scheduledTimer(timeInterval: interval, target: self,
                                      selector: #selector(refresh), userInfo: nil, repeats: true)
@@ -126,9 +126,16 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
                         self.fillMissingHealth()
                     }
                     if !includeDetails, value?.state != self.battery?.state { self.needsDetails = true }
-                    self.battery = value
+                    let wasWaiting = self.battery?.awaitingTime
                     self.sampledAt = Date()
-                    self.history.record(value, at: self.sampledAt)
+                    self.battery = self.history.record(value, at: self.sampledAt)
+                    if wasWaiting != value?.awaitingTime { self.schedule() }
+                    if wasWaiting != true, value?.awaitingTime == true, self.battery?.approximateTime == nil {
+                        let first = self.sampledAt
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                            if self.sampledAt == first, token == self.generation { self.refresh() }
+                        }
+                    }
                     self.render()
                 }
             }

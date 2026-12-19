@@ -57,6 +57,40 @@ history.record(nil, at: start)
 precondition(history.samples.isEmpty)
 print("Battery states, estimates, power validation and bounded history passed")
 
+var firstRead = reading(level: 100, minutes: nil, current: nil)
+firstRead.systemWatts = 12.9
+firstRead.remainingWh = Details.remainingEnergy(["AppleRawCurrentCapacity": 5375, "AppleRawMaxCapacity": 5375],
+                                               percent: 100, millivolts: 12000)
+var live = History()
+let firstEstimate = live.record(firstRead, at: start)!
+precondition(firstEstimate.watts == nil && firstEstimate.statusTime == "≈5h left" && firstEstimate.minutes == nil)
+precondition(live.label == "System draw" && live.samples.map(\.watts) == [12.9])
+precondition(Details.remainingEnergy(["MaxCapacity": 100], percent: 70, millivolts: 12000) == nil)
+precondition(Details.remainingEnergy(["AppleRawMaxCapacity": 5000], percent: 50, millivolts: 12000) == 30)
+precondition(Details.remainingEnergy(["AppleRawMaxCapacity": 5000], percent: 0, millivolts: 12000) == nil)
+precondition(Details.remainingEnergy(["AppleRawMaxCapacity": 5000], percent: 50, millivolts: 0) == nil)
+var changed = firstRead
+changed.systemWatts = 30.1
+precondition(live.record(changed, at: start.addingTimeInterval(10))?.approximateTime == "≈3h")
+precondition(live.record(firstRead, at: start.addingTimeInterval(80))?.approximateTime == "≈5h")
+changed.systemSource = "SMC PSTR"
+live.record(changed, at: start.addingTimeInterval(90))
+precondition(live.samples.count == 1)
+precondition(live.record(draining, at: start.addingTimeInterval(100))?.statusTime == "5h 20m left")
+precondition(live.label == "Battery draw" && live.samples.map(\.watts) == [8.4])
+live.record(charging, at: start.addingTimeInterval(110))
+precondition(live.label == "Charge rate")
+live.record(firstRead, at: start.addingTimeInterval(120))
+precondition(live.samples.count == 1)
+var lost = firstEstimate
+lost.systemWatts = nil
+precondition(live.record(lost, at: start.addingTimeInterval(130))?.statusTime == "Estimating…")
+precondition(live.samples.isEmpty)
+lost = firstRead
+lost.remainingWh = nil
+precondition(live.record(lost, at: start.addingTimeInterval(140))?.approximateTime == nil)
+print("First-snapshot estimate, 60-second window, missing inputs and source isolation passed")
+
 precondition(PowerMode.detect(lowPower: false, liveSettings: "Currently in use:\n powermode    2\n") == .high)
 precondition(PowerMode.detect(lowPower: true, liveSettings: "powermode 2") == .low)
 precondition(PowerMode.detect(lowPower: false, liveSettings: "powermode 0") == .automatic)

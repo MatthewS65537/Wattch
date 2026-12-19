@@ -83,8 +83,9 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 12) {
             if let battery {
                 HStack(alignment: .firstTextBaseline) {
-                    metric(battery.minutes == nil ? battery.statusTime : battery.duration,
-                           battery.minutes != nil ? (battery.state == .charging ? "Until full" : "Time left") :
+                    metric(battery.approximateTime ?? (battery.minutes == nil ? battery.statusTime : battery.duration),
+                           battery.approximateTime != nil ? "At recent draw" :
+                            battery.minutes != nil ? (battery.state == .charging ? "Until full" : "Time left") :
                             battery.onAdapter ? "Power adapter" : battery.state == .charging ? "Time to full pending" : "Battery status",
                            size: 31, alignment: .leading)
                     Spacer(minLength: 8)
@@ -104,7 +105,7 @@ struct Dashboard: View {
                 } else if battery.systemWatts != nil {
                     Text("\(battery.rateLabel) · \(battery.rate)").fontWeight(.medium)
                 }
-                if showChart, let watts = battery.watts, watts > 0, history.samples.count >= 2 {
+                if showChart, !history.samples.isEmpty {
                     Trace(history: history, date: date).frame(height: 70)
                 }
             } else {
@@ -407,20 +408,20 @@ private struct Trace: View {
                 Canvas { context, size in
                     var grid = Path()
                     for row in 0...1 {
-                        let y = size.height * CGFloat(row) / 2
+                        let y = 4 + (size.height - 8) * CGFloat(row) / 2
                         grid.move(to: CGPoint(x: 0, y: y))
                         grid.addLine(to: CGPoint(x: size.width, y: y))
                     }
                     context.stroke(grid, with: .color(.primary.opacity(0.18)),
                                    style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                     var baseline = Path()
-                    baseline.move(to: CGPoint(x: 0, y: size.height))
-                    baseline.addLine(to: CGPoint(x: size.width, y: size.height))
+                    baseline.move(to: CGPoint(x: 0, y: size.height - 4))
+                    baseline.addLine(to: CGPoint(x: size.width, y: size.height - 4))
                     context.stroke(baseline, with: .color(.primary.opacity(0.18)), lineWidth: 1)
 
                     func point(_ sample: History.Sample) -> CGPoint {
-                        CGPoint(x: size.width * (1 - date.timeIntervalSince(sample.date) / History.window),
-                                y: size.height * (1 - sample.watts / scale))
+                        CGPoint(x: 4 + (size.width - 8) * (1 - date.timeIntervalSince(sample.date) / History.window),
+                                y: 4 + (size.height - 8) * (1 - sample.watts / scale))
                     }
                     var line = Path()
                     var area = Path()
@@ -434,14 +435,14 @@ private struct Trace: View {
                         }
                         let start = point(first)
                         line.move(to: start)
-                        area.move(to: CGPoint(x: start.x, y: size.height))
+                        area.move(to: CGPoint(x: start.x, y: size.height - 4))
                         area.addLine(to: start)
                         for sample in run.dropFirst() {
                             let p = point(sample)
                             line.addLine(to: p)
                             area.addLine(to: p)
                         }
-                        area.addLine(to: CGPoint(x: point(last).x, y: size.height))
+                        area.addLine(to: CGPoint(x: point(last).x, y: size.height - 4))
                         area.closeSubpath()
                     }
                     context.fill(area, with: .linearGradient(
@@ -455,7 +456,13 @@ private struct Trace: View {
                     context.fill(dots, with: .color(ink))
                 }
                 .padding(.top, 7)
-                HStack { Text("15 min ago"); Spacer(); Text("Now") }
+                HStack {
+                    Text("15 min ago")
+                    Spacer()
+                    Text(history.label).fontWeight(.medium)
+                    Spacer()
+                    Text("Now")
+                }
             }
             VStack(alignment: .trailing) {
                 Text("\(Int(scale)) W")
@@ -467,6 +474,6 @@ private struct Trace: View {
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count == 0 ? "No power readings" :
-            "Last 15 minutes, \(count) readings, peak \(peak.formatted(.number.precision(.fractionLength(1)))) watts")
+            "\(history.label), last 15 minutes, \(count) readings, peak \(peak.formatted(.number.precision(.fractionLength(1)))) watts")
     }
 }
