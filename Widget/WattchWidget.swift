@@ -64,8 +64,8 @@ struct Provider: AppIntentTimelineProvider {
 
     private func read(_ configuration: WidgetOptions) -> Entry {
         let detail = configuration.detail
-        return Entry(date: Date(), battery: Reader.read(),
-                     details: detail == .time ? nil : Reader.details(), detail: detail)
+        let reading = Reader.snapshot(includeFlow: false, includeDetails: detail != .time)
+        return Entry(date: Date(), battery: reading.battery, details: reading.details, detail: detail)
     }
 }
 

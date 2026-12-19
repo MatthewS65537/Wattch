@@ -36,3 +36,33 @@ struct CPUSample {
         return Double(energy - earlier.energy) / Double(nanoseconds)
     }
 }
+
+struct ModeCache {
+    static let lifetime: TimeInterval = 60
+
+    private var entry: (mode: PowerMode, key: String, time: TimeInterval)?
+
+    func mode(for key: String, at time: TimeInterval) -> PowerMode? {
+        guard let entry, entry.key == key, time >= entry.time, time - entry.time < Self.lifetime else { return nil }
+        return entry.mode
+    }
+
+    mutating func store(_ mode: PowerMode, for key: String, at time: TimeInterval) {
+        entry = (mode, key, time)
+    }
+}
+
+extension CPUSample {
+    static func top(_ count: Int, current: [Int32: CPUSample], prior: [Int32: CPUSample]) -> [(pid: Int32, watts: Double)] {
+        var best: [(pid: Int32, watts: Double)] = []
+        best.reserveCapacity(count + 1)
+        for (pid, sample) in current {
+            guard let earlier = prior[pid], let watts = sample.watts(since: earlier) else { continue }
+            guard best.count < count || watts > best[best.count - 1].watts else { continue }
+            let index = best.firstIndex { watts > $0.watts } ?? best.count
+            best.insert((pid, watts), at: index)
+            if best.count > count { best.removeLast() }
+        }
+        return best
+    }
+}

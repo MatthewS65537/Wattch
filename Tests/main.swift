@@ -88,3 +88,54 @@ precondition(Preference.defaults.count == 6 + Stat.allCases.count)
 precondition(Preference.defaults[Preference.menuPercent] as? Bool == true)
 precondition(Preference.defaults[Preference.menuWatts] as? Bool == false)
 print("Battery health, capacity, CPU %/h conversion and preference defaults passed")
+
+var gapped = History()
+for second in stride(from: 0, through: 300, by: 10) {
+    gapped.record(draining, at: start.addingTimeInterval(Double(second)))
+}
+gapped.record(draining, at: start.addingTimeInterval(600))
+for second in stride(from: 800, through: 830, by: 10) {
+    gapped.record(draining, at: start.addingTimeInterval(Double(second)))
+}
+precondition(gapped.runs.map(\.count) == [31, 1, 4] && gapped.peak == 8.4)
+precondition(History().runs.isEmpty && History().peak == 0)
+var pruned = History()
+for second in stride(from: 0, through: 2000, by: 7) {
+    pruned.record(draining, at: start.addingTimeInterval(Double(second)))
+}
+precondition(pruned.samples.first!.date >= start.addingTimeInterval(2000 - 900 - 7))
+precondition(pruned.samples.allSatisfy { start.addingTimeInterval(1995).timeIntervalSince($0.date) <= 900 })
+
+var modes = ModeCache()
+precondition(modes.mode(for: "true-false", at: 10) == nil)
+modes.store(.high, for: "true-false", at: 10)
+precondition(modes.mode(for: "true-false", at: 69) == .high)
+precondition(modes.mode(for: "true-false", at: 70) == nil && modes.mode(for: "false-false", at: 20) == nil)
+precondition(modes.mode(for: "true-false", at: 5) == nil)
+
+func cpu(_ pid: Int32, _ joules: UInt64, _ uptime: UInt64) -> CPUSample {
+    CPUSample(pid: pid, start: 1, energy: joules, uptime: uptime)
+}
+let before = Dictionary(uniqueKeysWithValues: (1...20).map { ($0, cpu($0, 1, 1_000_000_000)) })
+var after = Dictionary(uniqueKeysWithValues: (1...20).map {
+    ($0, cpu($0, 1 + UInt64($0) * 100_000_000, 6_000_000_000))
+})
+after[21] = cpu(21, 9_000_000_000, 6_000_000_000)
+after[5] = cpu(5, 0, 6_000_000_000)
+let ranked = CPUSample.top(3, current: after, prior: before)
+precondition(ranked.map(\.pid) == [20, 19, 18] && abs(ranked[0].watts - 0.4) < 1e-9)
+precondition(CPUSample.top(3, current: after, prior: [:]).isEmpty)
+precondition(CPUSample.top(30, current: after, prior: before).count == 19)
+
+let suite = UserDefaults(suiteName: "wattch-tests")!
+suite.removePersistentDomain(forName: "wattch-tests")
+suite.register(defaults: Preference.defaults)
+let initial = Preference.snapshot(suite)
+suite.set(true, forKey: Preference.appsExpanded)
+suite.set("x", forKey: "NSStatusItem Preferred Position Item-0")
+precondition(Preference.snapshot(suite) == initial)
+suite.set(true, forKey: Preference.menuWatts)
+precondition(Preference.snapshot(suite) != initial && Preference.snapshot(suite)[Preference.menuWatts] == true)
+precondition(initial.count == 5 + Stat.allCases.count)
+suite.removePersistentDomain(forName: "wattch-tests")
+print("Trace runs, pruning, power mode cache, top-app ranking and preference filtering passed")

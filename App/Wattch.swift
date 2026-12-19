@@ -27,10 +27,14 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     private var repeatRead = false
     private var generation = 0
     private var lastSymbol: String?
+    private var lastSummary: String?
+    private var needsDetails = true
     private let defaults = UserDefaults.standard
+    private var preferences: [String: Bool] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         defaults.register(defaults: Preference.defaults)
+        preferences = Preference.snapshot(defaults)
         item.button?.target = self
         item.button?.action = #selector(toggle)
         item.button?.imagePosition = .imageLeading
@@ -74,13 +78,17 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     }
 
     @objc private func preferencesChanged() {
+        let current = Preference.snapshot(defaults)
+        guard current != preferences else { return }
+        let wattsChanged = current[Preference.menuWatts] != preferences[Preference.menuWatts]
+        preferences = current
         render()
-        schedule()
+        if wattsChanged { schedule() }
     }
 
     private func schedule() {
         timer?.invalidate()
-        guard !sleeping, defaults.bool(forKey: Preference.menuWatts) || popover != nil || notifications == nil else { return }
+        guard !sleeping, preferences[Preference.menuWatts] == true || popover != nil || notifications == nil else { return }
         let interval: TimeInterval = popover == nil ? 60 : 10
         timer = Timer.scheduledTimer(timeInterval: interval, target: self,
                                      selector: #selector(refresh), userInfo: nil, repeats: true)
@@ -100,10 +108,9 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             guard !self.sleeping else { return }
             guard token == self.generation else { return self.refresh() }
             self.reading = true
-            let includeDetails = self.popover != nil || self.details == nil
+            let includeDetails = self.needsDetails
             DispatchQueue.global(qos: .utility).async {
-                let value = Reader.read(includeFlow: true)
-                let details = includeDetails ? Reader.details() : nil
+                let (value, details) = Reader.snapshot(includeFlow: true, includeDetails: includeDetails)
                 DispatchQueue.main.async {
                     self.reading = false
                     if self.repeatRead {
@@ -111,8 +118,12 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
                         self.refresh()
                     }
                     guard token == self.generation else { return }
+                    if includeDetails {
+                        self.details = details
+                        self.needsDetails = false
+                    }
+                    if !includeDetails, value?.state != self.battery?.state { self.needsDetails = true }
                     self.battery = value
-                    if let details { self.details = details }
                     self.sampledAt = Date()
                     self.history.record(value, at: self.sampledAt)
                     self.render()
@@ -129,17 +140,20 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             button.image = Self.icon(symbol, plug: plug)
             lastSymbol = symbol + "\(plug)"
         }
-        let title = [defaults.bool(forKey: Preference.menuPercent) ? battery?.level ?? "—" : nil,
-                     defaults.bool(forKey: Preference.menuTime) ? battery?.clock : nil,
-                     defaults.bool(forKey: Preference.menuWatts) ? battery?.rate : nil]
+        let title = [preferences[Preference.menuPercent] == true ? battery?.level ?? "—" : nil,
+                     preferences[Preference.menuTime] == true ? battery?.clock : nil,
+                     preferences[Preference.menuWatts] == true ? battery?.rate : nil]
             .compactMap { $0 }.joined(separator: "  ")
         if button.title != title {
             button.title = title
             button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         }
         let summary = "Wattch, " + (battery?.summary ?? "Battery unavailable")
-        button.setAccessibilityLabel(summary)
-        button.toolTip = summary
+        if summary != lastSummary {
+            button.setAccessibilityLabel(summary)
+            button.toolTip = summary
+            lastSummary = summary
+        }
         if let host = popover?.contentViewController as? NSHostingController<Dashboard> {
             host.rootView = dashboard
         }
@@ -147,9 +161,9 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
 
     private var dashboard: Dashboard {
         Dashboard(battery: battery, details: details, history: history, date: sampledAt,
-                  stats: Stat.allCases.filter { defaults.bool(forKey: $0.key) },
-                  showChart: defaults.bool(forKey: Preference.chart),
-                  showApps: defaults.bool(forKey: Preference.apps)) { [weak self] in
+                  stats: Stat.allCases.filter { preferences[$0.key] == true },
+                  showChart: preferences[Preference.chart] == true,
+                  showApps: preferences[Preference.apps] == true) { [weak self] in
             self?.openSettings()
         }
     }
@@ -205,6 +219,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
         panel.contentViewController = host
         popover = panel
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        needsDetails = true
         schedule()
         refresh()
     }

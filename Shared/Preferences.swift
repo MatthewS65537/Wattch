@@ -33,3 +33,11 @@ enum Preference {
         return values
     }
 }
+
+extension Preference {
+    static var visibleKeys: [String] { [menuPercent, menuTime, menuWatts, chart, apps] + Stat.allCases.map(\.key) }
+
+    static func snapshot(_ defaults: UserDefaults) -> [String: Bool] {
+        Dictionary(uniqueKeysWithValues: visibleKeys.map { ($0, defaults.bool(forKey: $0)) })
+    }
+}

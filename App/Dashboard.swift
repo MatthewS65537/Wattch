@@ -25,7 +25,7 @@ struct Dashboard: View {
                         .help("Power entering or leaving the battery, not wall power. A dash means no reliable reading.")
                 }
                 if showChart {
-                    Trace(samples: history.samples, date: date, unavailable: battery.watts == nil)
+                    Trace(history: history, date: date, unavailable: battery.watts == nil)
                         .frame(height: 80)
                 }
                 if !stats.isEmpty {
@@ -51,8 +51,16 @@ struct Dashboard: View {
         }
         .onChange(of: battery?.state) { modeRevision += 1 }
         .task(id: modeRevision) {
+            let key = "\(battery?.state == .draining)-\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
+            let now = ProcessInfo.processInfo.systemUptime
+            if let cached = PowerMode.cache.mode(for: key, at: now) {
+                mode = cached
+                return
+            }
             let value = await PowerMode.current()
-            if !Task.isCancelled { mode = value }
+            guard !Task.isCancelled else { return }
+            PowerMode.cache.store(value, for: key, at: ProcessInfo.processInfo.systemUptime)
+            mode = value
         }
     }
 
@@ -183,12 +191,10 @@ struct Dashboard: View {
 private struct Trace: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
-    let samples: [History.Sample]
+    let history: History
     let date: Date
     let unavailable: Bool
 
-    private var peak: Double { samples.map(\.watts).max() ?? 0 }
-    private var scale: Double { max(10, ceil(peak / 10) * 10) }
     private var ink: Color {
         if contrast == .increased { return .primary }
         return scheme == .dark ? Color(red: 0.36, green: 0.89, blue: 0.81)
@@ -196,47 +202,63 @@ private struct Trace: View {
     }
 
     var body: some View {
+        let peak = history.peak
+        let scale = max(10, ceil(peak / 10) * 10)
+        let count = history.samples.count
         HStack(alignment: .top, spacing: 8) {
             VStack(spacing: 7) {
                 Canvas { context, size in
-                    for row in 0...2 {
+                    var grid = Path()
+                    for row in 0...1 {
                         let y = size.height * CGFloat(row) / 2
-                        var line = Path()
-                        line.move(to: CGPoint(x: 0, y: y))
-                        line.addLine(to: CGPoint(x: size.width, y: y))
-                        context.stroke(line, with: .color(.primary.opacity(0.18)),
-                                       style: StrokeStyle(lineWidth: 1, dash: row == 2 ? [] : [2, 3]))
+                        grid.move(to: CGPoint(x: 0, y: y))
+                        grid.addLine(to: CGPoint(x: size.width, y: y))
                     }
-                    var previous: History.Sample?
-                    var trace = Path()
-                    for sample in samples {
-                        let point = CGPoint(x: size.width * (1 - date.timeIntervalSince(sample.date) / 900),
-                                            y: size.height * (1 - sample.watts / scale))
-                        if let previous, sample.date.timeIntervalSince(previous.date) <= 120 {
-                            var area = Path()
-                            if let start = trace.currentPoint {
-                                area.move(to: start)
-                                area.addLine(to: point)
-                                area.addLine(to: CGPoint(x: point.x, y: size.height))
-                                area.addLine(to: CGPoint(x: start.x, y: size.height))
-                                area.closeSubpath()
-                                context.fill(area, with: .linearGradient(
-                                    Gradient(colors: [ink.opacity(0.24), ink.opacity(0)]),
-                                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                            }
-                            trace.addLine(to: point)
-                        } else {
-                            trace.move(to: point)
+                    context.stroke(grid, with: .color(.primary.opacity(0.18)),
+                                   style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    var baseline = Path()
+                    baseline.move(to: CGPoint(x: 0, y: size.height))
+                    baseline.addLine(to: CGPoint(x: size.width, y: size.height))
+                    context.stroke(baseline, with: .color(.primary.opacity(0.18)), lineWidth: 1)
+
+                    func point(_ sample: History.Sample) -> CGPoint {
+                        CGPoint(x: size.width * (1 - date.timeIntervalSince(sample.date) / History.window),
+                                y: size.height * (1 - sample.watts / scale))
+                    }
+                    var line = Path()
+                    var area = Path()
+                    var dots = Path()
+                    for run in history.runs {
+                        guard let first = run.first, let last = run.last else { continue }
+                        if run.count == 1 {
+                            let p = point(first)
+                            dots.addEllipse(in: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3))
+                            continue
                         }
-                        let radius: CGFloat = sample.date == samples.last?.date ? 3 : 1
-                        context.fill(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius,
-                                                            width: radius * 2, height: radius * 2)), with: .color(ink))
-                        previous = sample
+                        let start = point(first)
+                        line.move(to: start)
+                        area.move(to: CGPoint(x: start.x, y: size.height))
+                        area.addLine(to: start)
+                        for sample in run.dropFirst() {
+                            let p = point(sample)
+                            line.addLine(to: p)
+                            area.addLine(to: p)
+                        }
+                        area.addLine(to: CGPoint(x: point(last).x, y: size.height))
+                        area.closeSubpath()
                     }
-                    context.stroke(trace, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                    context.fill(area, with: .linearGradient(
+                        Gradient(colors: [ink.opacity(0.24), ink.opacity(0)]),
+                        startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                    context.stroke(line, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                    if let end = history.samples.last {
+                        let p = point(end)
+                        dots.addEllipse(in: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6))
+                    }
+                    context.fill(dots, with: .color(ink))
                 }
                 .overlay {
-                    if samples.count < 2 {
+                    if count < 2 {
                         Text(unavailable ? "Power reading unavailable" : "Collecting readings…")
                     }
                 }
@@ -252,7 +274,7 @@ private struct Trace: View {
         .font(.system(size: 12))
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(samples.isEmpty ? "No power readings" :
-            "Last 15 minutes, \(samples.count) readings, peak \(peak.formatted(.number.precision(.fractionLength(1)))) watts")
+        .accessibilityLabel(count == 0 ? "No power readings" :
+            "Last 15 minutes, \(count) readings, peak \(peak.formatted(.number.precision(.fractionLength(1)))) watts")
     }
 }

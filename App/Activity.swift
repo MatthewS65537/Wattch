@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 extension PowerMode {
+    @MainActor static var cache = ModeCache()
+
     static func current() async -> Self {
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return .low }
         let process = Process()
@@ -26,6 +28,7 @@ extension PowerMode {
 private struct AppRate: Identifiable {
     let id: Int32
     let name: String
+    let icon: NSImage?
     let watts: Double
 
     static func snapshot(_ pids: [Int32]) async -> [Int32: CPUSample] {
@@ -55,7 +58,16 @@ struct Activity: View {
         VStack(alignment: .leading, spacing: 6) {
             if let rates, !rates.isEmpty {
                 ForEach(rates) { rate in
-                    HStack {
+                    HStack(spacing: 8) {
+                        Group {
+                            if let icon = rate.icon {
+                                Image(nsImage: icon).resizable().interpolation(.high)
+                            } else {
+                                Image(systemName: "app.dashed").foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: 16, height: 16)
+                        .accessibilityHidden(true)
                         Text(rate.name).lineLimit(1)
                         Spacer()
                         Text(format(rate.watts)).monospacedDigit().foregroundStyle(.secondary)
@@ -76,22 +88,25 @@ struct Activity: View {
         .help("Top three apps over five seconds, measured only while this list is open. Not total battery drain.")
         .task {
             var prior: [Int32: CPUSample] = [:]
+            var icons: [Int32: NSImage] = [:]
             while !Task.isCancelled {
                 let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
                 let current = await AppRate.snapshot(apps.map(\.processIdentifier))
                 guard !Task.isCancelled else { return }
                 unreadable = current.isEmpty && !apps.isEmpty
                 if !prior.isEmpty {
-                    let measured = apps.compactMap { app -> AppRate? in
-                        let pid = app.processIdentifier
-                        guard let name = app.localizedName, let previous = prior[pid],
-                              let watts = current[pid]?.watts(since: previous) else { return nil }
-                        return AppRate(id: pid, name: name, watts: watts)
+                    let top = CPUSample.top(3, current: current, prior: prior)
+                    let shown = top.compactMap { pid, watts -> AppRate? in
+                        guard let app = apps.first(where: { $0.processIdentifier == pid }),
+                              let name = app.localizedName else { return nil }
+                        let icon = icons[pid] ?? app.icon
+                        return AppRate(id: pid, name: name, icon: icon, watts: watts)
                     }
-                    rates = Array(measured.sorted { $0.watts > $1.watts }.prefix(3))
+                    icons = Dictionary(uniqueKeysWithValues: shown.compactMap { rate in rate.icon.map { (rate.id, $0) } })
+                    rates = shown
                 }
                 prior = current
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                do { try await Task.sleep(for: .seconds(5), tolerance: .seconds(1)) } catch { return }
             }
         }
     }
