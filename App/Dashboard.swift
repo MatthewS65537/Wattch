@@ -76,9 +76,17 @@ struct Dashboard: View {
                 }
                 if !stats.isEmpty {
                     Divider()
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
-                              alignment: .leading, spacing: 10) {
-                        ForEach(stats) { stat in cell(stat, battery: battery) }
+                    let available = stats.filter { reading($0, battery: battery).value != nil }
+                    let missing = stats.filter { !available.contains($0) }
+                    if !available.isEmpty {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: min(available.count, 3)),
+                                  alignment: .leading, spacing: 10) {
+                            ForEach(available) { stat in cell(stat, battery: battery) }
+                        }
+                    }
+                    if !missing.isEmpty {
+                        Text("Not reported: " + missing.map { $0.title.lowercased() }.joined(separator: ", "))
+                            .font(.callout).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Text(battery.source + (details?.millivolts.map { String(format: " · %.2f V", Double($0) / 1000) } ?? ""))
@@ -99,10 +107,13 @@ struct Dashboard: View {
                     Divider()
                     Button("Configure Shortcuts…", action: openSettings)
                     Button("Battery Settings…", action: PowerMode.openSettings)
-                } label: { Text(mode?.rawValue ?? "Checking mode…") }
+                } label: {
+                    Text(stats.contains(.mode) && battery != nil && mode != nil && mode != .unknown
+                         ? "Change mode…" : mode?.rawValue ?? "Checking mode…")
+                }
                 .fixedSize()
                 Spacer()
-                Button("Battery Settings…", action: PowerMode.openSettings).buttonStyle(.link)
+                Button("Battery Settings…", action: PowerMode.openSettings)
             }
             if let message = action.message { Text(message).fixedSize(horizontal: false, vertical: true) }
             if showApps {
@@ -126,11 +137,7 @@ struct Dashboard: View {
             Spacer()
             Menu {
                 Button("Wattch Settings…", action: openSettings).keyboardShortcut(",")
-                Button("Battery Settings…") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
+                Button("Battery Settings…", action: PowerMode.openSettings)
                 Button("Open Activity Monitor") {
                     NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
                 }
@@ -171,36 +178,41 @@ struct Dashboard: View {
         }
     }
 
-    private func cell(_ stat: Stat, battery: Battery) -> some View {
-        let value: String
+    private func reading(_ stat: Stat, battery: Battery) -> (value: String?, help: String) {
+        let value: String?
         let help: String
         switch stat {
         case .health:
-            value = details?.capacityPercent.map { "\($0)%" } ?? "—"
-            help = "Full-charge capacity compared with design capacity. May differ slightly from Maximum Capacity in System Settings."
+            value = details?.capacityPercent.map { "\($0)%" }
+            help = details?.reportedHealth == nil ? "Full-charge capacity compared with design capacity." : "Maximum capacity from System Information"
         case .condition:
-            value = details?.condition ?? "—"
+            value = details?.condition
             help = "Battery condition reported by macOS"
         case .cycles:
-            value = details?.cycleCount.map { $0.formatted() } ?? "—"
+            value = details?.cycleCount.map { $0.formatted() }
             help = "Charge cycles reported by the battery"
         case .mode:
-            value = mode.map { $0 == .unknown ? "—" : $0.rawValue } ?? "—"
+            value = mode == .unknown ? nil : mode?.rawValue ?? "Checking…"
             help = mode == .unknown ? "macOS didn’t report a power mode" : "Current macOS power mode"
         case .temperature:
             value = details?.celsius.map {
                 Measurement(value: $0, unit: UnitTemperature.celsius)
                     .formatted(.measurement(width: .abbreviated, usage: .weather,
                                             numberFormatStyle: .number.precision(.fractionLength(0))))
-            } ?? "—"
+            }
             help = "Battery temperature sensor"
         case .charger:
-            value = details?.charger.map { "\($0) W" } ?? "—"
+            value = battery.state == .draining ? "Disconnected" : details?.charger.map { "\($0) W" }
             help = "Adapter rating reported by the charger, not power use"
         }
+        return (value, help)
+    }
+
+    private func cell(_ stat: Stat, battery: Battery) -> some View {
+        let (value, help) = reading(stat, battery: battery)
         return VStack(alignment: .leading, spacing: 2) {
             Text(stat == .charger ? "Charger rating" : stat.title).font(.system(size: 12))
-            Text(value == "—" ? "Unavailable" : value).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+            Text(value ?? "").font(.system(size: 14, weight: .semibold)).monospacedDigit()
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

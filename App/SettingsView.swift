@@ -89,7 +89,9 @@ extension PowerMode {
               !name.isEmpty, !name.hasPrefix("-"), !name.contains("\n") else { return nil }
         return name
     }
-    static func openSettings() {
+    @MainActor static func openSettings() {
+        cache = ModeCache()
+        ModeAction.shared.message = nil
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
     }
 }

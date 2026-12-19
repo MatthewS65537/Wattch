@@ -126,7 +126,14 @@ struct Activity: View {
             Text(signals).fontWeight(.medium)
         }
         .font(.system(size: 13))
-        .help("Top three apps over five seconds. + counts readable direct helpers inside the app bundle. GPU and displays are system signals, not app watts.")
+        .help("Top three apps by readable counters. + counts direct helpers inside the app bundle. GPU and displays are system signals, not app watts.")
+        .onDisappear {
+            guard let date = Self.recent?.date else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(15))
+                if Self.recent?.date == date { Self.recent = nil }
+            }
+        }
         .task {
             if let recent = Self.recent, (0...15).contains(Date().timeIntervalSince(recent.date)) {
                 rates = recent.rates
@@ -155,8 +162,7 @@ struct Activity: View {
                 }
                 let totals = AppTotals.collect(current, since: prior, nanosecondsPerTick: scale)
                 let energy = totals.values.contains { $0.watts > 0 }
-                let top = totals.mapValues { energy ? $0.watts : $0.cpu }.filter { $0.value > 0 }
-                    .sorted { $0.value > $1.value }.prefix(3)
+                let top = CPUSample.top(3, values: totals) { energy ? $0.watts : $0.cpu }
                 rates = top.compactMap { pid, value in
                     guard let app = NSRunningApplication(processIdentifier: pid) else { return nil }
                     let text = energy ? format(value) : (value < 0.1 ? "<0.1% CPU" : String(format: "%.1f%% CPU", value))
@@ -167,7 +173,7 @@ struct Activity: View {
                 if current.isEmpty { status = "No readable app counters." }
                 else if totals.isEmpty { status = "Waiting for two comparable samples…" }
                 else if rates.isEmpty { status = "No CPU change detected. Energy unavailable." }
-                else if energy { status = "CPU estimates only · + includes sampled helpers. GPU and display power excluded." }
+                else if energy { status = "Estimated CPU only · + counts helpers. Excludes GPU, display and unreadable processes." }
                 else { status = "Energy unavailable. CPU usage only (100% = one core), including sampled helpers." }
                 Self.recent = rates.isEmpty ? nil : (Date(), rates)
                 prior = current

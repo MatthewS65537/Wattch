@@ -82,10 +82,17 @@ struct ModeCache {
 
 extension CPUSample {
     static func top(_ count: Int, current: [Int32: CPUSample], prior: [Int32: CPUSample]) -> [(pid: Int32, watts: Double)] {
+        top(count, values: current, score: { sample in
+            prior[sample.pid].flatMap { sample.watts(since: $0) }
+        })
+    }
+
+    static func top<T>(_ count: Int, values: [Int32: T], score: (T) -> Double?) -> [(pid: Int32, watts: Double)] {
+        guard count > 0 else { return [] }
         var best: [(pid: Int32, watts: Double)] = []
         best.reserveCapacity(count + 1)
-        for (pid, sample) in current {
-            guard let earlier = prior[pid], let watts = sample.watts(since: earlier) else { continue }
+        for (pid, sample) in values {
+            guard let watts = score(sample), watts > 0 else { continue }
             guard best.count < count || watts > best[best.count - 1].watts else { continue }
             let index = best.firstIndex { watts > $0.watts } ?? best.count
             best.insert((pid, watts), at: index)
