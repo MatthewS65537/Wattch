@@ -33,6 +33,22 @@ struct Details: Equatable {
         return nil
     }
 
+    static func remainingEnergy(_ numbers: [String: NSNumber], percent: Int?, millivolts: Int) -> Double? {
+        guard (5_000...25_000).contains(millivolts), percent != 0 else { return nil }
+        let charge: Double
+        if let remaining = remaining(numbers) {
+            charge = Double(remaining)
+        } else if let percent, (1...100).contains(percent),
+                  let full = ["AppleRawMaxCapacity", "NominalChargeCapacity", "MaxCapacity"]
+                    .compactMap({ ratedCapacity(numbers[$0]?.intValue) }).first {
+            charge = Double(full) * Double(percent) / 100
+        } else {
+            return nil
+        }
+        let wh = charge * Double(millivolts) / 1_000_000
+        return wh > 0 && wh <= 120 ? wh : nil
+    }
+
     static func profile(_ data: Data) -> Details? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let entries = root["SPPowerDataType"] as? [[String: Any]],
