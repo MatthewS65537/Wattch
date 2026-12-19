@@ -1,6 +1,10 @@
 import SwiftUI
 import AppKit
 
+final class TestWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+}
 @main
 struct Preview {
     @MainActor static func main() throws {
@@ -44,7 +48,7 @@ struct Preview {
         let slider = NSHostingView(rootView: ModeSlider(choices: [.low, .automatic, .high], mode: .automatic) {
             requests.append($0)
         }.frame(width: 330, height: 40))
-        let test = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 330, height: 40), styleMask: [.titled], backing: .buffered, defer: false)
+        let test = TestWindow(contentRect: CGRect(x: 0, y: 0, width: 330, height: 40), styleMask: [.titled], backing: .buffered, defer: false)
         test.contentView = slider
         test.center()
         test.makeKeyAndOrderFront(nil)
@@ -52,7 +56,7 @@ struct Preview {
         spin(0.3)
         func mouse(_ type: NSEvent.EventType, _ x: CGFloat) {
             print("window",test.isKeyWindow,NSApp.isActive,slider.bounds,slider.hitTest(NSPoint(x:x,y:20)) as Any)
-            NSApp.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 20), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: test.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
+            test.sendEvent(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 20), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: test.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!)
             spin(0.08)
             print("slider",type.rawValue,requests)
         }
