@@ -14,11 +14,8 @@ struct Details: Equatable {
     var optimizedEngaged: Bool?
 
     var optimizedStatus: String {
-        switch optimizedEngaged {
-        case true: return "Charging on hold"
-        case false: return "No active hold"
-        case nil: return "Not reported"
-        }
+        guard let optimizedEngaged else { return "Not reported" }
+        return optimizedEngaged ? "Charging on hold" : "No active hold"
     }
 
     static func ratedCapacity(_ value: Int?) -> Int? {
