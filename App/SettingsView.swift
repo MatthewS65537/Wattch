@@ -2,8 +2,9 @@ import SwiftUI
 
 struct SettingsView: View {
     @State private var page = 0
+    @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.menuPercent) private var menuPercent = true
-    @AppStorage(Preference.menuTime) private var menuTime = false
+    @AppStorage(Preference.menuTime) private var menuTime = true
     @AppStorage(Preference.menuWatts) private var menuWatts = false
     @AppStorage(Preference.chart) private var chart = true
     @AppStorage(Preference.apps) private var apps = true
@@ -17,20 +18,26 @@ struct SettingsView: View {
             if page == 0 {
                 section("Menu bar", icon: "menubar.rectangle") {
                     Toggle("Percentage", isOn: $menuPercent)
-                    Toggle("Time remaining", isOn: $menuTime)
-                    Toggle("Battery watts", isOn: $menuWatts)
-                        .help("Checks battery power about once a minute while shown")
+                    Toggle("Time or status", isOn: $menuTime)
+                    Toggle("System watts", isOn: $menuWatts)
+                        .help("Checks whole-Mac power about once a minute while shown")
                 }
                 section("Popover", icon: "chart.xyaxis.line") {
                     Toggle("Power history", isOn: $chart)
                     Toggle("App energy", isOn: $apps)
                 }
                 section("Battery details", icon: "battery.75percent") {
-                    ForEach(Stat.allCases) { StatToggle(stat: $0) }
+                    ForEach(Stat.allCases.filter { !Stat.capacities.contains($0) }) { StatToggle(stat: $0) }
+                }
+                Picker("Temperature unit", selection: $scale) {
+                    ForEach(TemperatureScale.allCases, id: \.self) { Text($0.rawValue) }
+                }.pickerStyle(.segmented)
+                section("Capacity (mAh)", icon: "battery.100percent") {
+                    ForEach(Stat.capacities) { StatToggle(stat: $0) }
                 }
             } else {
                 Label("Run your own shortcuts", systemImage: "bolt.circle").font(.headline)
-                Text("macOS has no public power-mode switch for apps. If your Mac offers a mode action in Shortcuts, enter the name of a trusted shortcut for each mode. Leave unsupported modes blank.")
+                Text("Wattch asks for administrator approval to change the active power profile on supported Macs. Enter a trusted shortcut name below to override a mode, or leave it blank.")
                     .fixedSize(horizontal: false, vertical: true)
                 Grid(alignment: .leading, verticalSpacing: 12) {
                     ForEach(PowerMode.choices, id: \.self) { ShortcutField(mode: $0) }
@@ -92,7 +99,9 @@ extension PowerMode {
     @MainActor static func openSettings() {
         cache = ModeCache()
         ModeAction.shared.message = nil
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!)
+        if !NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!) {
+            ModeAction.shared.message = "Open System Settings → Battery to change power mode."
+        }
     }
 }
 
@@ -103,19 +112,34 @@ final class ModeAction: ObservableObject {
     @Published var message: String?
     @Published var revision = 0
 
-    func run(_ mode: PowerMode, shortcut: String) {
+    func run(_ mode: PowerMode, shortcut: String, profile: ModeProfile?) {
         guard !busy else { return }
         busy = true
-        message = "Running shortcut…"
+        message = shortcut.isEmpty ? "Requesting authorization…" : "Running shortcut…"
         Task {
-            let result = await outputOf("/usr/bin/shortcuts", ["run", shortcut], capture: false)
-            try? await Task.sleep(for: .milliseconds(750))
-            let actual = await PowerMode.current()
-            PowerMode.cache = ModeCache()
-            message = result == nil ? "Shortcut failed or was cancelled. Check Battery Settings." :
-                actual == mode ? "Verified: \(mode.rawValue)" : "Change not verified. Check Battery Settings."
-            busy = false
-            revision += 1
+            defer {
+                PowerMode.cache = ModeCache()
+                busy = false
+                revision += 1
+            }
+            let result: Data?
+            if shortcut.isEmpty {
+                _ = await PowerMode.current()
+                guard let profile, profile == PowerMode.profile, let command = profile.command(mode) else {
+                    message = "Power profile changed. Choose a mode again."
+                    return
+                }
+                result = await outputOf("/usr/bin/osascript", ["-e", "do shell script \"\(command)\" with administrator privileges"], capture: false)
+            } else {
+                result = await outputOf("/usr/bin/shortcuts", ["run", shortcut], capture: false)
+            }
+            var actual = await PowerMode.current()
+            for _ in 0..<3 where result != nil && actual != mode {
+                try? await Task.sleep(for: .milliseconds(500))
+                actual = await PowerMode.current()
+            }
+            message = result == nil ? "Change cancelled or failed. Check Battery Settings." :
+                actual == mode && (profile == nil || profile == PowerMode.profile) ? "Verified: \(mode.rawValue)" : "Change not verified. Check Battery Settings."
         }
     }
 }

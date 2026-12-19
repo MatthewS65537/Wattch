@@ -4,10 +4,13 @@ import SwiftUI
 
 extension PowerMode {
     @MainActor static var cache = ModeCache()
+    @MainActor static var profile: ModeProfile?
 
-    static func current() async -> Self {
+    @MainActor static func current() async -> Self {
+        let cap = await outputOf("/usr/bin/pmset", ["-g", "cap"]) ?? Data()
         let data = await outputOf("/usr/bin/pmset", ["-g", "live"]) ?? Data()
         let text = String(decoding: data, as: UTF8.self)
+        profile = ModeProfile(capabilities: String(decoding: cap, as: UTF8.self), live: text)
         let result = detect(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, liveSettings: text)
         if result == .unknown, text.split(whereSeparator: \.isNewline).contains(where: {
             $0.split(whereSeparator: \.isWhitespace) == ["lowpowermode", "0"]
@@ -72,14 +75,16 @@ private struct AppRate: Identifiable {
     }
 }
 
-private func gpuBusy() async -> Int? {
-    let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
-    guard service != 0 else { return nil }
-    defer { IOObjectRelease(service) }
-    guard let stats = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, nil, 0)?
-        .takeRetainedValue() as? [String: Any], let value = stats["Device Utilization %"] as? Int,
-        (0...100).contains(value) else { return nil }
-    return value
+private func componentPower() async -> String {
+    guard let sensors = PowerSensors() else { return "" }
+    let gpu = sensors.watts("PG0C") ?? sensors.watts("PG0R") ?? sensors.watts("PCGC")
+    let backlight = sensors.watts("PBwo") ?? sensors.watts("PDBR")
+    func label(_ name: String, _ watts: Double?) -> String? {
+        guard let watts else { return nil }
+        let value = watts < 0.1 ? "<0.1" : watts.formatted(.number.precision(.fractionLength(1)))
+        return name + " " + value + " W"
+    }
+    return [label("GPU", gpu), label("Backlight", backlight)].compactMap { $0 }.joined(separator: " · ")
 }
 
 struct Activity: View {
@@ -100,11 +105,29 @@ struct Activity: View {
     }
     @State private var rates: [AppRate] = []
     @State private var status = "Measuring the first second…"
-    @State private var signals = "Checking GPU and displays…"
+    @State private var signals = ""
+    @State private var showingInfo = false
+    private let coverage = "The top three apps include readable direct helpers inside each app bundle. CPU estimates exclude GPU, displays and unreadable processes. GPU and built-in backlight watts appear only when sensors report them. Backlight excludes the rest of the display. When energy is unavailable, CPU usage is shown instead (100% is one core)."
     let details: Details?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 4) {
+                Text(status)
+                Button { showingInfo.toggle() } label: {
+                    Image(systemName: "info.circle").frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("About app energy")
+                .accessibilityHint(coverage)
+                .help(coverage)
+                .popover(isPresented: $showingInfo) {
+                    Text(coverage).frame(width: 240).fixedSize(horizontal: false, vertical: true).padding()
+                }
+                Spacer(minLength: 0)
+                Text(signals)
+            }
+            .font(.callout).foregroundStyle(.secondary)
             ForEach(rates) { rate in
                 HStack(spacing: 8) {
                     Group {
@@ -116,17 +139,15 @@ struct Activity: View {
                     }.frame(width: 16, height: 16).accessibilityHidden(true)
                     Text(rate.name).lineLimit(1)
                     if rate.helpers > 0 {
-                        Text("+\(rate.helpers)").accessibilityLabel("\(rate.helpers) helpers").help("Included helpers")
+                        Text(rate.helpers == 1 ? "1 helper" : "\(rate.helpers) helpers")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize()
                     }
                     Spacer(minLength: 0)
                     Text(rate.value).monospacedDigit().fontWeight(.medium).fixedSize()
                 }.accessibilityElement(children: .combine)
             }
-            Text(status).fixedSize(horizontal: false, vertical: true)
-            Text(signals).fontWeight(.medium)
         }
         .font(.system(size: 13))
-        .help("Top three apps by readable counters. + counts direct helpers inside the app bundle. GPU and displays are system signals, not app watts.")
         .onDisappear {
             guard let date = Self.recent?.date else { return }
             Task { @MainActor in
@@ -137,7 +158,7 @@ struct Activity: View {
         .task {
             if let recent = Self.recent, (0...15).contains(Date().timeIntervalSince(recent.date)) {
                 rates = recent.rates
-                status = "Last sample · \(recent.date.formatted(date: .omitted, time: .standard)) · Updating…"
+                status = "Updating · \(recent.date.formatted(date: .omitted, time: .standard))"
             }
             var prior = Self.baseline
             Self.baseline.removeAll()
@@ -151,10 +172,9 @@ struct Activity: View {
             let scale = Double(clock.numer) / Double(clock.denom)
             while !Task.isCancelled {
                 let current = await AppRate.snapshot(Self.roots())
-                let gpu = await gpuBusy()
+                let components = await componentPower()
                 guard !Task.isCancelled else { return }
-                let displays = NSScreen.screens.count
-                signals = "System · GPU " + (gpu.map { "\($0)% busy" } ?? "unavailable") + " · \(displays) display" + (displays == 1 ? "" : "s")
+                signals = components
                 if prior.isEmpty && !current.isEmpty {
                     prior = current
                     do { try await Task.sleep(for: .milliseconds(1050)) } catch { return }
@@ -171,10 +191,9 @@ struct Activity: View {
                 }
                 icons = Dictionary(uniqueKeysWithValues: rates.compactMap { rate in rate.icon.map { (rate.id, $0) } })
                 if current.isEmpty { status = "No readable app counters." }
-                else if totals.isEmpty { status = "Waiting for two comparable samples…" }
-                else if rates.isEmpty { status = "No CPU change detected. Energy unavailable." }
-                else if energy { status = "Estimated CPU only · + counts helpers. Excludes GPU, display and unreadable processes." }
-                else { status = "Energy unavailable. CPU usage only (100% = one core), including sampled helpers." }
+                else if totals.isEmpty { status = "Comparing samples…" }
+                else if rates.isEmpty { status = "No CPU activity detected" }
+                else { status = energy ? "CPU estimate" : "CPU usage" }
                 Self.recent = rates.isEmpty ? nil : (Date(), rates)
                 prior = current
                 do { try await Task.sleep(for: .seconds(5), tolerance: .seconds(1)) } catch { return }

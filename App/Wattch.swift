@@ -162,8 +162,8 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
             lastSymbol = symbol + "\(plug)"
         }
         let title = [preferences[Preference.menuPercent] == true ? battery?.level ?? "—" : nil,
-                     preferences[Preference.menuTime] == true ? battery?.clock : nil,
-                     preferences[Preference.menuWatts] == true ? battery?.rate : nil]
+                     preferences[Preference.menuTime] == true ? battery?.statusTime : nil,
+                     preferences[Preference.menuWatts] == true ? battery?.systemRate ?? "— W" : nil]
             .compactMap { $0 }.joined(separator: "  ")
         if button.title != title {
             button.title = title

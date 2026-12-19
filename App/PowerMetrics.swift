@@ -22,6 +22,39 @@ enum PowerMode: String {
     }
 }
 
+struct ModeProfile: Equatable {
+    let battery: Bool
+    let high: Bool
+    let combined: Bool
+
+    init?(capabilities: String, live: String) {
+        let lines = capabilities.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        switch lines.first {
+        case "Capabilities for Battery Power:": battery = true
+        case "Capabilities for AC Power:": battery = false
+        default: return nil
+        }
+        func valid(_ key: String, values: [Substring]) -> Bool {
+            live.split(whereSeparator: \.isNewline).contains {
+                let pair = $0.split(whereSeparator: \.isWhitespace)
+                return pair.count == 2 && pair[0] == key && values.contains(pair[1])
+            }
+        }
+        combined = valid("powermode", values: ["0", "1", "2"])
+        high = combined && lines.contains("highpowermode")
+        guard lines.contains("lowpowermode"),
+              combined ? (high || lines.contains("powermode")) : valid("lowpowermode", values: ["0", "1"]) else { return nil }
+    }
+
+    var source: String { battery ? "battery" : "power adapter" }
+
+    func command(_ target: PowerMode) -> String? {
+        guard target != .unknown, target != .high || high else { return nil }
+        let value = target == .automatic ? 0 : target == .low ? 1 : 2
+        return "/usr/bin/pmset \(battery ? "-b" : "-c") \(combined ? "powermode" : "lowpowermode") \(value)"
+    }
+}
+
 struct CPUSample {
     let pid: Int32
     let start: UInt64

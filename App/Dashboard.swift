@@ -1,11 +1,14 @@
 import SwiftUI
 
 struct Dashboard: View {
+    @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.appsExpanded) private var appsExpanded = false
     @State private var mode: PowerMode?
     @State private var modeRevision = 0
     @ObservedObject private var action = ModeAction.shared
     @State private var requested: PowerMode?
+    @State private var profile: ModeProfile?
+    @State private var pendingProfile: ModeProfile?
     @State private var shortcut = ""
     let battery: Battery?
     let details: Details?
@@ -26,13 +29,18 @@ struct Dashboard: View {
         .fixedSize(horizontal: false, vertical: true)
         .task { if showApps && !appsExpanded { await Activity.prepare() } }
         .onChange(of: action.revision) { modeRevision += 1 }
-        .alert("Run “\(shortcut)” in Shortcuts?", isPresented: Binding(get: { requested != nil }, set: { if !$0 { requested = nil } }), presenting: requested) { target in
-            Button("Run Shortcut") { action.run(target, shortcut: shortcut) }
+        .alert(shortcut.isEmpty ? "Change power mode?" : "Run “\(shortcut)” in Shortcuts?", isPresented: Binding(get: { requested != nil }, set: { if !$0 { requested = nil } }), presenting: requested) { target in
+            Button(shortcut.isEmpty ? "Continue" : "Run Shortcut") { action.run(target, shortcut: shortcut, profile: pendingProfile) }
             Button("Cancel", role: .cancel) {}
         } message: { target in
-            Text("This runs all actions in your shortcut for \(target.rawValue). macOS may request authorization.")
+            if let pendingProfile, shortcut.isEmpty {
+                Text("Set \(target.rawValue) for the \(pendingProfile.source) profile only. macOS will ask for administrator authorization.")
+            } else {
+                Text("This runs all actions in your shortcut for \(target.rawValue). macOS may request authorization.")
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            PowerMode.cache = ModeCache()
             modeRevision += 1
         }
         .onChange(of: battery?.state) { modeRevision += 1 }
@@ -40,12 +48,14 @@ struct Dashboard: View {
             let key = "\(battery?.state == .draining)-\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
             let now = ProcessInfo.processInfo.systemUptime
             if let cached = PowerMode.cache.mode(for: key, at: now) {
+                profile = PowerMode.profile
                 mode = cached
                 return
             }
             let value = await PowerMode.current()
             guard !Task.isCancelled else { return }
             PowerMode.cache.store(value, for: key, at: ProcessInfo.processInfo.systemUptime)
+            profile = PowerMode.profile
             mode = value
         }
     }
@@ -55,19 +65,24 @@ struct Dashboard: View {
             header
             if let battery {
                 HStack(alignment: .firstTextBaseline) {
-                    metric(battery.minutes == nil && !battery.onAdapter ? battery.level : battery.duration,
-                           battery.minutes == nil && !battery.onAdapter ? "Battery level" : battery.estimateLabel,
+                    metric(battery.minutes == nil ? battery.statusTime : battery.duration,
+                           battery.minutes != nil ? (battery.state == .charging ? "Until full" : "Time left") :
+                            battery.onAdapter ? "Power adapter" : battery.state == .charging ? "Time to full pending" : "Battery status",
                            size: 31, alignment: .leading)
                     Spacer(minLength: 8)
-                    if let load = battery.systemWatts {
-                        metric(load.formatted(.number.precision(.fractionLength(1))) + " W", "System load", size: 31, alignment: .trailing)
-                            .help("SystemLoad from battery telemetry, not adapter rating or app power")
-                    } else if battery.watts != nil {
+                    if let rate = battery.systemRate {
+                        metric(rate, "System draw", size: 31, alignment: .trailing)
+                            .help("\(battery.systemSource), not adapter rating or app power")
+                    } else if let watts = battery.watts, watts > 0 {
                         metric(battery.rate, battery.rateLabel, size: 31, alignment: .trailing)
+                    } else {
+                        metric("—", "System draw", size: 31, alignment: .trailing)
                     }
                 }
                 if battery.watts == nil {
-                    Text(battery.onAdapter ? "Not charging · Battery flow unavailable" : "Battery flow unavailable")
+                    Text("Battery flow unavailable")
+                } else if battery.watts == 0 {
+                    Text("Battery idle · 0 W net").foregroundStyle(.secondary)
                 } else if battery.systemWatts != nil {
                     Text("\(battery.rateLabel) · \(battery.rate)").fontWeight(.medium)
                 }
@@ -95,26 +110,7 @@ struct Dashboard: View {
                 Text("No internal battery reported by macOS or the battery sensor.")
             }
             Divider()
-            HStack {
-                Menu {
-                    ForEach(PowerMode.choices, id: \.self) { target in
-                        Button(target.rawValue + "…") {
-                            guard let name = target.shortcut else { return }
-                            shortcut = name
-                            requested = target
-                        }.disabled(target.shortcut == nil || action.busy || mode == target)
-                    }
-                    Divider()
-                    Button("Configure Shortcuts…", action: openSettings)
-                    Button("Battery Settings…", action: PowerMode.openSettings)
-                } label: {
-                    Text(stats.contains(.mode) && battery != nil && mode != nil && mode != .unknown
-                         ? "Change mode…" : mode?.rawValue ?? "Checking mode…")
-                }
-                .fixedSize()
-                Spacer()
-                Button("Battery Settings…", action: PowerMode.openSettings)
-            }
+            modeControls
             if let message = action.message { Text(message).fixedSize(horizontal: false, vertical: true) }
             if showApps {
                 Divider()
@@ -125,12 +121,38 @@ struct Dashboard: View {
         .padding(.vertical, 16)
     }
 
+    private var modeControls: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Power mode").fontWeight(.semibold)
+                Spacer()
+                Button("Battery Settings…", action: PowerMode.openSettings).buttonStyle(.link)
+            }
+            let choices = PowerMode.choices.filter { profile?.command($0) != nil || $0.shortcut != nil || $0 == mode }
+            if choices.count > 1 {
+                Picker("Power mode", selection: Binding(get: { mode ?? .unknown }, set: { target in
+                    guard mode != target else { return }
+                    shortcut = target.shortcut ?? ""
+                    pendingProfile = profile
+                    requested = target
+                })) {
+                    ForEach(choices, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.segmented).disabled(action.busy)
+            } else if let mode, mode != .unknown {
+                Text("\(mode.rawValue) · Change in Battery Settings").font(.callout)
+            } else {
+                Text(mode?.rawValue ?? "Checking mode…").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
             if let battery {
                 Image(systemName: battery.symbol).accessibilityHidden(true)
                 Text(battery.level).fontWeight(.semibold)
-                Text(battery.state.rawValue).foregroundStyle(.secondary)
+                if battery.state != .full { Text(battery.state.rawValue).foregroundStyle(.secondary) }
             } else {
                 Text("Battery unavailable")
             }
@@ -138,6 +160,20 @@ struct Dashboard: View {
             Menu {
                 Button("Wattch Settings…", action: openSettings).keyboardShortcut(",")
                 Button("Battery Settings…", action: PowerMode.openSettings)
+                if let battery {
+                    Button("Copy Power Diagnostics") {
+                        let text = """
+                        \(battery.summary)
+                        Battery: \(battery.source), \(details?.millivolts.map(String.init) ?? "—") mV
+                        SystemLoad: \(battery.telemetryMW.map(String.init) ?? "—") mW
+                        System source: \(battery.systemWatts == nil ? "unavailable" : battery.systemSource)
+                        Adapter rating: \(details?.charger.map(String.init) ?? "—") W
+                        Mode: \(mode?.rawValue ?? "—"), profile: \(profile?.source ?? "—"), high supported: \(profile?.high == true)
+                        """
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    }
+                }
                 Button("Open Activity Monitor") {
                     NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
                 }
@@ -195,12 +231,17 @@ struct Dashboard: View {
             value = mode == .unknown ? nil : mode?.rawValue ?? "Checking…"
             help = mode == .unknown ? "macOS didn’t report a power mode" : "Current macOS power mode"
         case .temperature:
-            value = details?.celsius.map {
-                Measurement(value: $0, unit: UnitTemperature.celsius)
-                    .formatted(.measurement(width: .abbreviated, usage: .weather,
-                                            numberFormatStyle: .number.precision(.fractionLength(0))))
-            }
+            value = details?.celsius.map { scale.display($0) }
             help = "Battery temperature sensor"
+        case .remaining:
+            value = details?.remainingCapacity.map { $0.formatted() + " mAh" }
+            help = "Charge currently stored in the battery"
+        case .fullCharge:
+            value = details?.fullCapacity.map { $0.formatted() + " mAh" }
+            help = "Charge the battery can hold now"
+        case .design:
+            value = details?.designCapacity.map { $0.formatted() + " mAh" }
+            help = "Original rated battery capacity"
         case .charger:
             value = battery.state == .draining ? "Disconnected" : details?.charger.map { "\($0) W" }
             help = "Adapter rating reported by the charger, not power use"

@@ -5,7 +5,8 @@ import Foundation
 enum Reader {
     private static let flowKeys = ["Voltage", "InstantAmperage", "Amperage", "SystemLoad"]
     private static let detailKeys = ["CycleCount", "DesignCapacity", "AppleRawMaxCapacity",
-                                     "NominalChargeCapacity", "MaxCapacity", "Voltage", "Temperature"]
+                                     "AppleRawCurrentCapacity", "CurrentCapacity", "NominalChargeCapacity",
+                                     "MaxCapacity", "Voltage", "Temperature"]
     private static let lock = NSLock()
     private static var service: io_service_t = 0
 
@@ -57,7 +58,12 @@ enum Reader {
                 battery.source = "\(name) · \(current) mA"
                 break
             }
-            battery.systemWatts = Battery.systemLoad(numbers["SystemLoad"]?.intValue)
+            battery.telemetryMW = numbers["SystemLoad"]?.intValue
+            battery.systemWatts = Battery.systemLoad(battery.telemetryMW)
+            if battery.systemWatts == nil, let watts = PowerSensors()?.watts("PSTR"), watts >= 0.1 {
+                battery.systemWatts = watts
+                battery.systemSource = "SMC PSTR"
+            }
         }
         guard includeDetails else { return (battery, nil) }
         var adapter: Int?
@@ -65,10 +71,11 @@ enum Reader {
             adapter = info[kIOPSPowerAdapterWattsKey] as? Int
         }
         let full = ["AppleRawMaxCapacity", "NominalChargeCapacity", "MaxCapacity"]
-            .compactMap { numbers[$0]?.intValue }.first { (500...40_000).contains($0) }
+            .compactMap { Details.ratedCapacity(numbers[$0]?.intValue) }.first
         let details = Details(cycles: numbers["CycleCount"]?.intValue ?? values["CycleCount"] as? Int,
-                              designCapacity: numbers["DesignCapacity"]?.intValue,
+                              designCapacity: Details.ratedCapacity(numbers["DesignCapacity"]?.intValue),
                               fullCapacity: full,
+                              remainingCapacity: Details.remaining(numbers),
                               millivolts: voltage,
                               health: values[kIOPSBatteryHealthKey] as? String,
                               healthCondition: values[kIOPSBatteryHealthConditionKey] as? String,
@@ -112,7 +119,8 @@ enum Reader {
                 result[key] = IORegistryEntryCreateCFProperty(service, key as CFString, nil, 0)?
                     .takeRetainedValue() as? NSNumber
             }
-            if keys.contains("Temperature"), result["Temperature"] == nil || result["DesignCapacity"] == nil {
+            if (keys.contains("Temperature") && (result["Temperature"] == nil || result["DesignCapacity"] == nil)) ||
+                (keys.contains("SystemLoad") && result["SystemLoad"] == nil) {
                 var properties: Unmanaged<CFMutableDictionary>?
                 if IORegistryEntryCreateCFProperties(service, &properties, nil, 0) == KERN_SUCCESS,
                    let all = properties?.takeRetainedValue() as? [String: Any] {
@@ -133,5 +141,43 @@ enum Reader {
             service = 0
         }
         return [:]
+    }
+}
+
+final class PowerSensors {
+    private var connection: io_connect_t = 0
+
+    init?() {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        guard IOServiceOpen(service, mach_task_self_, 0, &connection) == KERN_SUCCESS else { return nil }
+    }
+
+    deinit { if connection != 0 { IOServiceClose(connection) } }
+
+    func watts(_ key: String) -> Double? {
+        guard key.utf8.count == 4, key.first == "P" else { return nil }
+        var request = Data(count: 80)
+        request.replaceSubrange(0..<4, with: key.utf8.reversed())
+        func read(_ operation: UInt8) -> Data? {
+            request[42] = operation
+            var reply = Data(count: 80)
+            var count = 80
+            let status = request.withUnsafeBytes { input in
+                reply.withUnsafeMutableBytes { output in
+                    IOConnectCallStructMethod(connection, 2, input.baseAddress, 80, output.baseAddress, &count)
+                }
+            }
+            guard status == KERN_SUCCESS, count == 80, reply[40] == 0 else { return nil }
+            return reply
+        }
+        guard let info = read(9) else { return nil }
+        let type = String(decoding: info[32..<36].reversed(), as: UTF8.self)
+        let size = info.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 28, as: UInt32.self) }
+        guard size == 2 || size == 4 else { return nil }
+        request[28] = UInt8(size)
+        guard let sample = read(5) else { return nil }
+        return Battery.sensorWatts(type: type, bytes: Array(sample[48..<(48 + Int(size))]))
     }
 }
