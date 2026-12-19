@@ -21,7 +21,6 @@ struct SettingsView: View {
     @AppStorage(WattchAppearance.key) private var appearance = WattchAppearance.system
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.menuPercent) private var menuPercent = true
-    @AppStorage(Preference.menuFull) private var menuFull = true
     @AppStorage(Preference.menuUntilFull) private var menuUntilFull = true
     @AppStorage(Preference.menuTimeLeft) private var menuTimeLeft = true
     @AppStorage(Preference.menuWatts) private var menuWatts = false
@@ -44,8 +43,6 @@ struct SettingsView: View {
                         .help("Checks whole-Mac power about once a minute while shown")
                     Toggle("Time left on battery", isOn: $menuTimeLeft)
                     Toggle("Time until full", isOn: $menuUntilFull)
-                        .help("Shows Not charging when plugged in but not charging")
-                    Toggle("Full when charged", isOn: $menuFull)
                 }
                 section("Everyday", icon: "chart.xyaxis.line") {
                     Toggle("Power history", isOn: $chart)
