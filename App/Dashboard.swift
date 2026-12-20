@@ -223,12 +223,12 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 12) {
             if let battery {
                 let summary = aging
-                if stats.isEmpty {
+                let rows = liveRows(battery)
+                if stats.isEmpty || (summary.isEmpty && rows.isEmpty) {
                     settingsLink("Choose battery details…", action: openSettings)
                 } else if !summary.isEmpty {
                     agingSummary(summary, battery: battery)
                 }
-                let rows = liveRows(battery)
                 if !rows.isEmpty {
                     if !summary.isEmpty { Divider() }
                     VStack(spacing: 6) {
@@ -245,22 +245,9 @@ struct Dashboard: View {
                         }
                     }
                 }
-                let missing = unreported(battery)
-                if !missing.isEmpty {
-                    Text("Not reported by this Mac: " + ListFormatter.localizedString(byJoining: missing) + ".")
-                        .font(.callout).foregroundStyle(colors.detail)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .help("macOS or the battery didn’t provide these readings. Choose which readings appear in Wattch Settings → Battery Health.")
-                }
             } else {
                 Text("No internal battery reported.")
             }
-            Divider()
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { chargingStatus }
-                VStack(alignment: .leading, spacing: 4) { chargingStatus }
-            }
-            .help("macOS can delay a full charge to reduce battery aging. Battery Settings shows whether Optimized Battery Charging is on.")
         }
     }
 
@@ -341,28 +328,10 @@ struct Dashboard: View {
             let item = reading(stat, battery: battery)
             if let value = item.value { rows.append((stat.title, value, item.help)) }
         }
+        if battery.state == .plugged, details?.optimizedEngaged == true {
+            rows.append(("Optimized Battery Charging", "On hold", "macOS is delaying a full charge to reduce battery aging."))
+        }
         return rows
-    }
-
-    private func unreported(_ battery: Battery) -> [String] {
-        let known = details ?? Details()
-        var names = Stat.popoverOrder.filter { stat in
-            guard stats.contains(stat) else { return false }
-            if stat == .mode { return mode == .unknown }
-            return stat.reported(by: known, state: battery.state) == false
-        }.map { $0.title.lowercased() }
-        if known.optimizedEngaged == nil, battery.onAdapter || battery.state == .charging {
-            names.append("Optimized Battery Charging status")
-        }
-        return names
-    }
-
-    @ViewBuilder private var chargingStatus: some View {
-        if let battery {
-            Text(battery.chargingStatus(holding: details?.optimizedEngaged == true))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        settingsLink("Battery Settings…", action: PowerMode.openSettings)
     }
 
     private var modeControls: some View {
