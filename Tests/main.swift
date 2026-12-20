@@ -48,6 +48,20 @@ precondition(Battery.sensorWatts(type: "ioft", bytes: Array(repeating: 255, coun
 precondition(Details().optimizedStatus == "Not reported")
 precondition(Details(optimizedEngaged: false).optimizedStatus == "No active hold")
 precondition(Details(optimizedEngaged: true).optimizedStatus == "Charging on hold")
+precondition(reading(true, charged: true, level: 100).chargingStatus(holding: false) == "Charged")
+precondition(plugged.chargingStatus(holding: false) == "Not charging")
+precondition(plugged.chargingStatus(holding: true) == "On hold for Optimized Battery Charging")
+precondition(charging.chargingStatus(holding: true) == "Charging" && draining.chargingStatus(holding: true) == "On battery")
+precondition(reading(nil).chargingStatus(holding: false) == "Charging status unavailable")
+let partial = Details(cycles: 30_000, designCapacity: 6249, fullCapacity: 5368, millivolts: 12840, health: "Good", adapterWatts: 94)
+precondition(partial.capacityPercent == 86)
+precondition(Stat.popoverOrder.count == Stat.allCases.count && Set(Stat.popoverOrder) == Set(Stat.allCases))
+for stat in Stat.allCases {
+    precondition(stat.reported(by: partial, state: .full) == [.health: true, .condition: true, .cycles: false, .mode: nil,
+        .temperature: false, .charger: true, .remaining: false, .fullCharge: true, .design: true][stat]!)
+    precondition(stat == .mode || stat.reported(by: Details(), state: .plugged) == false)
+}
+precondition(Stat.charger.reported(by: Details(), state: .draining) == true)
 let snapChoices: [PowerMode] = [.low, .automatic, .high]
 precondition(PowerMode.snap(-10, width: 300, choices: snapChoices) == .low)
 precondition(PowerMode.snap(100, width: 300, choices: snapChoices) == .automatic)

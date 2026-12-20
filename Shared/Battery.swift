@@ -117,6 +117,16 @@ struct Battery {
         watts = (0.05...250).contains(magnitude) ? magnitude : nil
     }
 
+    func chargingStatus(holding: Bool) -> String {
+        switch state {
+        case .full: return "Charged"
+        case .charging: return "Charging"
+        case .plugged: return holding ? "On hold for Optimized Battery Charging" : "Not charging"
+        case .draining: return "On battery"
+        case .unknown: return "Charging status unavailable"
+        }
+    }
+
     var level: String { percent.map { "\($0)%" } ?? "—" }
     var symbol: String {
         if state == .charging { return "battery.100percent.bolt" }

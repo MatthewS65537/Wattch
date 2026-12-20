@@ -16,8 +16,46 @@ enum WattchAppearance: String, CaseIterable {
     }
 }
 
+enum SettingsPane: Int, CaseIterable {
+    case general, menuBar, health, updates
+
+    var title: String {
+        switch self {
+        case .general: return "General"
+        case .menuBar: return "Menu Bar"
+        case .health: return "Battery Health"
+        case .updates: return "Updates"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .menuBar: return "menubar.rectangle"
+        case .health: return "battery.75percent"
+        case .updates: return "arrow.triangle.2.circlepath"
+        }
+    }
+
+    @MainActor static func controller(unreported: Set<Stat>) -> NSTabViewController {
+        let tabs = NSTabViewController()
+        tabs.tabStyle = .toolbar
+        for pane in allCases {
+            let host = NSHostingController(rootView: SettingsView(pane: pane, unreported: unreported))
+            host.sizingOptions = .preferredContentSize
+            host.title = pane.title
+            let item = NSTabViewItem(viewController: host)
+            item.label = pane.title
+            item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: nil)
+            tabs.addTabViewItem(item)
+        }
+        return tabs
+    }
+}
+
 struct SettingsView: View {
-    @State private var page = 0
+    let pane: SettingsPane
+    var unreported: Set<Stat> = []
     @AppStorage(WattchAppearance.key) private var appearance = WattchAppearance.system
     @AppStorage(Preference.temperatureScale) private var scale = TemperatureScale.system
     @AppStorage(Preference.menuPercent) private var menuPercent = true
@@ -26,62 +64,147 @@ struct SettingsView: View {
     @AppStorage(Preference.menuWatts) private var menuWatts = false
     @AppStorage(Preference.chart) private var chart = true
     @AppStorage(Preference.apps) private var apps = true
+    @AppStorage(Stat.temperature.key) private var temperature = Stat.temperature.enabledByDefault
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Picker("Settings", selection: $page) {
-                Text("Display").tag(0)
-                Text("Updates").tag(1)
-            }.labelsHidden().pickerStyle(.segmented)
-            if page == 0 {
-                Picker("Appearance", selection: $appearance) {
-                    ForEach(WattchAppearance.allCases, id: \.self) { Text($0.rawValue) }
-                }.pickerStyle(.segmented)
-                section("Menu bar", icon: "menubar.rectangle") {
-                    Toggle("Percentage", isOn: $menuPercent)
-                    Toggle("System watts", isOn: $menuWatts)
-                        .help("Checks whole-Mac power about once a minute while shown")
-                    Toggle("Time left on battery", isOn: $menuTimeLeft)
-                    Toggle("Time until full", isOn: $menuUntilFull)
-                }
-                section("Everyday", icon: "chart.xyaxis.line") {
-                    Toggle("Power history", isOn: $chart)
-                    Toggle("App energy", isOn: $apps)
-                }
-                section("Battery Health", icon: "battery.75percent") {
-                    ForEach(Stat.allCases.filter { !Stat.capacities.contains($0) }) { StatToggle(stat: $0) }
-                }
-                Picker("Temperature unit", selection: $scale) {
-                    ForEach(TemperatureScale.allCases, id: \.self) { Text($0.rawValue) }
-                }.pickerStyle(.segmented)
-                section("Capacity (mAh)", icon: "battery.100percent") {
-                    ForEach(Stat.capacities) { StatToggle(stat: $0) }
-                }
-            } else {
-                UpdateSettings()
+        Form {
+            switch pane {
+            case .general: general
+            case .menuBar: menuBar
+            case .health: health
+            case .updates:
+                UpdateSections()
+                about
             }
-            Divider()
-            HStack {
-                Text("Wattch").fontWeight(.semibold)
-                Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                Spacer()
-                Link("GitHub", destination: URL(string: "https://github.com/MatthewS65537/Wattch")!)
-                Link("MIT License", destination: URL(string: "https://github.com/MatthewS65537/Wattch/blob/main/LICENSE")!)
-            }
-            Text("© 2026 Matthew Su").font(.callout)
         }
-        .toggleStyle(.checkbox)
-        .padding(24)
-        .frame(width: 432)
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func section<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label(title, systemImage: icon).font(.headline)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2),
-                      spacing: 10, content: content)
+    @ViewBuilder private var menuBar: some View {
+        Section {
+            MenuBarPreview(percent: menuPercent, timeLeft: menuTimeLeft, untilFull: menuUntilFull, watts: menuWatts)
         }
+        Section {
+            Toggle("Percentage in battery icon", isOn: $menuPercent)
+            Toggle("Time left on battery", isOn: $menuTimeLeft)
+            Toggle("Time until full", isOn: $menuUntilFull)
+            Toggle(isOn: $menuWatts) {
+                Text("System power")
+                Text("Whole-Mac power, checked about once a minute while shown")
+            }
+        } footer: {
+            Text("Times appear only while an estimate is available.")
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder private var general: some View {
+        Section {
+            Picker("Appearance", selection: $appearance) {
+                ForEach(WattchAppearance.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        } footer: {
+            Text("Applies to the Wattch popover and this window.")
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Section("Everyday") {
+            Toggle("Power history", isOn: $chart)
+            Toggle("App energy", isOn: $apps)
+        }
+    }
+
+    @ViewBuilder private var health: some View {
+        Section {
+            ForEach(Stat.popoverOrder.prefix(5)) { StatToggle(stat: $0, unreported: unreported.contains($0)) }
+        } header: {
+            Text("Capacity and condition")
+        }
+        Section {
+            ForEach(Stat.popoverOrder.dropFirst(5)) { stat in
+                StatToggle(stat: stat, unreported: unreported.contains(stat))
+                if stat == .temperature {
+                    Picker("Temperature unit", selection: $scale) {
+                        ForEach(TemperatureScale.allCases, id: \.self) { Text($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .disabled(!temperature)
+                }
+            }
+        } header: {
+            Text("Live readings")
+        } footer: {
+            Text("Voltage and charging status always appear when reported.")
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var about: some View {
+        Section("About") {
+            LabeledContent("Wattch", value: Updates.shared.version)
+            HStack(spacing: 16) {
+                Link("GitHub", destination: URL(string: "https://github.com/MatthewS65537/Wattch")!)
+                Link("MIT License", destination: URL(string: "https://github.com/MatthewS65537/Wattch/blob/main/LICENSE")!)
+                Spacer()
+                Text("© 2026 Matthew Su").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct MenuBarPreview: View {
+    let percent: Bool
+    let timeLeft: Bool
+    let untilFull: Bool
+    let watts: Bool
+
+    private static let samples: [(caption: String, battery: Battery)] = {
+        var draining = Battery(current: 72, maximum: 100, onAC: false, charging: false, charged: false,
+                               emptyMinutes: 155, fullMinutes: nil)
+        draining.systemWatts = 9.6
+        var charging = Battery(current: 41, maximum: 100, onAC: true, charging: true, charged: false,
+                               emptyMinutes: nil, fullMinutes: 65)
+        charging.systemWatts = 14.2
+        var full = Battery(current: 100, maximum: 100, onAC: true, charging: false, charged: true,
+                           emptyMinutes: nil, fullMinutes: nil)
+        full.systemWatts = 6.3
+        return [("On battery", draining), ("Charging", charging), ("Charged", full)]
+    }()
+
+    var body: some View {
+        let preferences = [Preference.menuPercent: percent, Preference.menuTimeLeft: timeLeft,
+                           Preference.menuUntilFull: untilFull, Preference.menuWatts: watts]
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Self.samples, id: \.caption) { sample in
+                let icon = StatusBattery(level: sample.battery.percent, state: sample.battery.state, digits: percent, lowPower: false)
+                let title = sample.battery.compactTitle(preferences: preferences)
+                VStack(spacing: 6) {
+                    HStack(spacing: 0) {
+                        Image(nsImage: icon.image)
+                        if !title.isEmpty {
+                            Text(" " + title).font(.system(size: 12, weight: .medium)).monospacedDigit()
+                        }
+                    }
+                    .frame(height: 22)
+                    .padding(.horizontal, 8)
+                    .background(.bar, in: RoundedRectangle(cornerRadius: 5))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator))
+                    Text(sample.caption).font(.callout).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(sample.caption)
+                .accessibilityValue(title.isEmpty ? "Icon only" : title)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Menu bar preview")
     }
 }
 
@@ -148,14 +271,19 @@ final class ModeAction: ObservableObject {
 
 private struct StatToggle: View {
     let stat: Stat
+    let unreported: Bool
     @AppStorage private var enabled: Bool
 
-    init(stat: Stat) {
+    init(stat: Stat, unreported: Bool) {
         self.stat = stat
+        self.unreported = unreported
         _enabled = AppStorage(wrappedValue: stat.enabledByDefault, stat.key)
     }
 
     var body: some View {
-        Toggle(stat.title, isOn: $enabled)
+        Toggle(isOn: $enabled) {
+            Text(stat.title)
+            if unreported { Text("Not reported by this Mac") }
+        }
     }
 }

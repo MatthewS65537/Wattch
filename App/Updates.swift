@@ -138,25 +138,38 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @preconcurr
 }
 
 struct UpdateSettings: View {
+    var body: some View {
+        Form { UpdateSections() }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct UpdateSections: View {
     @ObservedObject private var updates = Updates.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Wattch \(updates.version)", systemImage: "arrow.triangle.2.circlepath").font(.headline)
+        Section {
             Toggle("Check automatically each day", isOn: $updates.automatic)
             Toggle("Include prereleases", isOn: $updates.previews)
                 .disabled(!updates.ready)
-            Text(updates.verified
-                 ? "Sparkle verifies updates from GitHub and asks before installing and restarting Wattch."
-                 : "This build has no update key. Wattch checks GitHub for newer versions, but you’ll need to install them manually.")
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
+            LabeledContent {
                 Button("Check for Updates…") { updates.check() }.disabled(!updates.ready)
+            } label: {
+                Text(updates.lastCheck.map { "Last checked " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "Not checked yet")
+                if !updates.status.isEmpty { Text(updates.status) }
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(updates.verified
+                     ? "Sparkle verifies updates from GitHub and asks before installing and restarting Wattch."
+                     : "This build has no update key. Wattch checks GitHub for newer versions, but you’ll need to install them manually.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Link("GitHub Releases", destination: Updates.releases)
             }
-            if !updates.status.isEmpty { Text(updates.status).fixedSize(horizontal: false, vertical: true) }
-            Text(updates.lastCheck.map { "Last check: " + $0.formatted() } ?? "Not checked yet")
-                .font(.callout).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

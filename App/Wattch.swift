@@ -220,12 +220,13 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
     @objc private func openSettings() {
         popover?.performClose(nil)
         if settings == nil {
-            let host = NSHostingController(rootView: SettingsView())
-            host.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
-            let window = NSWindow(contentViewController: host)
+            let unreported = details.map { known in
+                Set(Stat.allCases.filter { $0.reported(by: known, state: battery?.state) == false })
+            } ?? []
+            let window = NSWindow(contentViewController: SettingsPane.controller(unreported: unreported))
             window.appearance = appearance
-            window.title = "Wattch Settings"
             window.styleMask = [.titled, .closable]
+            window.toolbarStyle = .preference
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()

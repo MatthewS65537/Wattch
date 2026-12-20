@@ -4,23 +4,38 @@ enum Stat: String, CaseIterable, Identifiable {
     case health, condition, cycles, mode, temperature, charger
     case remaining, fullCharge, design
     static let capacities: [Stat] = [.remaining, .fullCharge, .design]
+    static let popoverOrder: [Stat] = [.health, .condition, .cycles, .fullCharge, .design, .charger, .mode, .temperature, .remaining]
 
     var id: String { rawValue }
     var key: String { "stat." + rawValue }
     var title: String {
         switch self {
-        case .health: return "Health"
+        case .health: return "Maximum capacity"
         case .condition: return "Condition"
-        case .cycles: return "Cycles"
+        case .cycles: return "Cycle count"
         case .mode: return "Power mode"
         case .temperature: return "Temperature"
-        case .charger: return "Charger"
-        case .remaining: return "Remaining"
-        case .fullCharge: return "Full charge"
+        case .charger: return "Charger rating"
+        case .remaining: return "Stored charge"
+        case .fullCharge: return "Full charge capacity"
         case .design: return "Design capacity"
         }
     }
     var enabledByDefault: Bool { [.health, .condition, .cycles].contains(self) }
+
+    func reported(by details: Details, state: Battery.State?) -> Bool? {
+        switch self {
+        case .health: return details.capacityPercent != nil
+        case .condition: return details.condition != nil
+        case .cycles: return details.cycleCount != nil
+        case .temperature: return details.celsius != nil
+        case .charger: return state == .draining || details.charger != nil
+        case .remaining: return details.remainingCapacity != nil
+        case .fullCharge: return details.fullCapacity != nil
+        case .design: return details.designCapacity != nil
+        case .mode: return nil
+        }
+    }
 }
 
 enum TemperatureScale: String, CaseIterable {
