@@ -37,6 +37,7 @@ final class Wattch: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindow
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Preference.register(in: defaults)
+        Updates.shared.dismissPopover = { [weak self] in self?.popover?.close() }
         Updates.shared.start()
         preferences = Preference.snapshot(defaults)
         item.button?.target = self

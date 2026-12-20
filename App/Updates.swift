@@ -2,11 +2,13 @@ import Sparkle
 import SwiftUI
 
 @MainActor
-final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
+final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     static let shared = Updates()
     static let releases = URL(string: "https://github.com/MatthewS65537/Wattch/releases")!
     let version = Bundle.main.object(forInfoDictionaryKey: "WattchVersion") as? String ?? "Development"
     private var controller: SPUStandardUpdaterController?
+    var dismissPopover: (() -> Void)?
+    private var manualCheck = false
     private var timer: Timer?
     private let defaults = UserDefaults.standard
     @Published private(set) var ready = true
@@ -39,7 +41,7 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
             schedule()
             return
         }
-        let sparkle = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        let sparkle = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
         controller = sparkle
         sparkle.updater.publisher(for: \.canCheckForUpdates).assign(to: &$ready)
         sparkle.updater.publisher(for: \.lastUpdateCheckDate).assign(to: &$lastCheck)
@@ -47,6 +49,28 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
 
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         previews ? ["preview"] : []
+    }
+
+    private func bringUpdateForward() {
+        guard let window = NSApp.windows.first(where: { window in
+            guard window.isVisible, let controller = window.windowController else { return false }
+            return Bundle(for: type(of: controller)) == Bundle(for: SPUUpdater.self)
+        }) else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+    }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        guard handleShowingUpdate, state.userInitiated else { return }
+        DispatchQueue.main.async { self.bringUpdateForward() }
+    }
+
+    func standardUserDriverWillShowModalAlert() {
+        if manualCheck && !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        manualCheck = false
     }
 
     private func schedule() {
@@ -64,7 +88,18 @@ final class Updates: NSObject, ObservableObject, SPUUpdaterDelegate {
     func check(background: Bool = false) {
         guard ready else { return }
         if let controller {
-            controller.checkForUpdates(nil)
+            guard !background else {
+                controller.updater.checkForUpdatesInBackground()
+                return
+            }
+            dismissPopover?()
+            DispatchQueue.main.async {
+                guard self.ready else { return }
+                self.manualCheck = true
+                NSApp.activate()
+                controller.checkForUpdates(nil)
+                self.bringUpdateForward()
+            }
             return
         }
         ready = false
