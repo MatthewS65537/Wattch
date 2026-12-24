@@ -3,7 +3,7 @@ import IOKit.ps
 import Foundation
 
 enum Reader {
-    private static let flowKeys = ["Voltage", "InstantAmperage", "Amperage", "SystemLoad"]
+    private static let flowKeys = ["Voltage", "InstantAmperage", "Amperage", "UpdateTime", "SystemLoad"]
     private static let detailKeys = ["CycleCount", "DesignCapacity", "AppleRawMaxCapacity",
                                      "AppleRawCurrentCapacity", "CurrentCapacity", "NominalChargeCapacity",
                                      "MaxCapacity", "Voltage", "Temperature"]
@@ -52,9 +52,11 @@ enum Reader {
         }
         var battery = reading(nil)
         if includeFlow {
+            let fresh = Battery.fresh(numbers["UpdateTime"]?.intValue, now: Date().timeIntervalSince1970)
             battery.source = voltage == nil ? "No battery voltage" : "No valid battery current"
+            if !fresh { battery.source = "Stale battery reading" }
             for (name, number) in [("Instant", numbers["InstantAmperage"]), ("Average", numbers["Amperage"]),
-                                   ("macOS", values["Amperage"] as? NSNumber)] {
+                                   ("macOS", values["Amperage"] as? NSNumber)] where fresh {
                 guard let current = Battery.signedCurrent(number?.int64Value) else { continue }
                 let candidate = reading(current)
                 guard candidate.watts != nil else { continue }
@@ -63,12 +65,9 @@ enum Reader {
                 battery.source = "\(name) · \(current) mA"
                 break
             }
-            battery.telemetryMW = numbers["SystemLoad"]?.intValue
-            battery.systemWatts = Battery.systemLoad(battery.telemetryMW)
-            if battery.systemWatts == nil, let watts = PowerSensors()?.watts("PSTR"), watts >= 0.1 {
-                battery.systemWatts = watts
-                battery.systemSource = "SMC PSTR"
-            }
+            let sensors = PowerSensors()
+            battery.applyPower(loadMW: numbers["SystemLoad"]?.intValue, inputMW: numbers["SystemPowerIn"]?.intValue,
+                               fresh: fresh) { sensors?.watts($0) }
         }
         if battery.awaitingTime, let voltage {
             battery.remainingWh = Details.remainingEnergy(numbers, percent: battery.percent, millivolts: voltage)
@@ -123,6 +122,7 @@ enum Reader {
                     let data = IORegistryEntryCreateCFProperty(service, "PowerTelemetryData" as CFString, nil, 0)?
                         .takeRetainedValue() as? [String: Any]
                     result[key] = data?[key] as? NSNumber
+                    result["SystemPowerIn"] = data?["SystemPowerIn"] as? NSNumber
                     continue
                 }
                 result[key] = IORegistryEntryCreateCFProperty(service, key as CFString, nil, 0)?
@@ -136,6 +136,7 @@ enum Reader {
                     for key in keys where result[key] == nil { result[key] = all[key] as? NSNumber }
                     let telemetry = all["PowerTelemetryData"] as? [String: Any]
                     result["SystemLoad"] = result["SystemLoad"] ?? telemetry?["SystemLoad"] as? NSNumber
+                    result["SystemPowerIn"] = result["SystemPowerIn"] ?? telemetry?["SystemPowerIn"] as? NSNumber
                 }
             }
             if keys.contains("DesignCapacity"), result["DesignCapacity"] == nil || result["CycleCount"] == nil,

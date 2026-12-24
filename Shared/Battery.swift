@@ -33,6 +33,9 @@ struct Battery {
     var systemWatts: Double?
     var systemSource = "PowerTelemetryData.SystemLoad"
     var telemetryMW: Int?
+    var inputMW: Int?
+    var inputWatts: Double?
+    var inputSource = "PowerTelemetryData.SystemPowerIn"
     var remainingWh: Double?
     var approximateTime: String?
 
@@ -54,8 +57,52 @@ struct Battery {
         systemWatts.map { $0.formatted(.number.precision(.fractionLength(1))) + " W" }
     }
 
+    struct Draw {
+        enum Kind: String {
+            case input = "Mac input"
+            case pack = "Battery draw"
+            case load = "System draw"
+        }
+        let kind: Kind
+        let watts: Double
+        let sensor: String
+        var rate: String { watts.formatted(.number.precision(.fractionLength(1))) + " W" }
+    }
+
+    var draw: Draw? {
+        if state == .draining, let watts {
+            return Draw(kind: .pack, watts: watts, sensor: currentSensor)
+        }
+        if onAdapter || state == .charging, let inputWatts {
+            return Draw(kind: .input, watts: inputWatts, sensor: inputSource)
+        }
+        return systemWatts.map { Draw(kind: .load, watts: $0, sensor: systemSource) }
+    }
+
+    static func fresh(_ updated: Int?, now: TimeInterval) -> Bool {
+        guard let updated else { return true }
+        return (-2...90).contains(now - Double(updated))
+    }
+
+    mutating func applyPower(loadMW: Int?, inputMW: Int?, fresh: Bool, sensor: (String) -> Double?) {
+        telemetryMW = loadMW
+        self.inputMW = inputMW
+        func live(_ key: String) -> Double? {
+            guard let value = sensor(key), (0.1...500).contains(value) else { return nil }
+            return value
+        }
+        if onAdapter || state == .charging {
+            inputWatts = live("PDTR")
+            inputSource = inputWatts == nil ? "PowerTelemetryData.SystemPowerIn" : "SMC PDTR"
+            if inputWatts == nil, fresh { inputWatts = Self.systemLoad(inputMW) }
+        }
+        systemWatts = live("PSTR")
+        systemSource = systemWatts == nil ? "PowerTelemetryData.SystemLoad" : "SMC PSTR"
+        if systemWatts == nil, fresh { systemWatts = Self.systemLoad(loadMW) }
+    }
+
     func menuTitle(percent: Bool, time: Bool, power: Bool) -> String {
-        [percent ? level : nil, time ? statusTime : nil, power ? systemRate ?? "— W" : nil]
+        [percent ? level : nil, time ? statusTime : nil, power ? draw?.rate ?? "— W" : nil]
             .compactMap { $0 }.joined(separator: "  ")
     }
 
@@ -162,8 +209,11 @@ struct Battery {
         var fields = [percent.map { "\($0) percent" } ?? "Level unavailable", state.rawValue]
         if let minutes { fields.append("\(estimateLabel): \(minutes) minutes") }
         else if let approximateTime { fields.append("Time left at recent draw: \(approximateTime)") }
-        if let systemRate { fields.append("System draw: \(systemRate)") }
-        if watts != nil { fields.append("\(rateLabel): \(rate)") }
+        if let draw { fields.append("\(draw.kind.rawValue): \(draw.rate)") }
+        if draw?.kind == .input, state == .charging || (watts ?? 0) > 0, let systemRate {
+            fields.append("System draw: \(systemRate)")
+        }
+        if draw?.kind != .pack, watts != nil { fields.append("\(rateLabel): \(rate)") }
         return fields.joined(separator: ", ")
     }
 }

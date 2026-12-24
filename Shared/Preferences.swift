@@ -106,7 +106,9 @@ extension Battery {
     func compactTitle(preferences: [String: Bool]) -> String {
         let status = menuStatus(preferences)
         guard preferences[Preference.menuWatts] == true else { return status ?? "" }
-        let rate = systemWatts.map { $0.formatted(.number.precision(.fractionLength($0 < 10 ? 1 : 0))) + "W" }
+        let rate = draw.map {
+            $0.watts.formatted(.number.precision(.fractionLength(0...1))) + ($0.kind == .load ? "W load" : "W")
+        }
         return [status, rate ?? "—W"].compactMap { $0 }.joined(separator: "  ")
     }
 }

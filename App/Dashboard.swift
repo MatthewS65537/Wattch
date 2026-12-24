@@ -147,13 +147,16 @@ struct Dashboard: View {
             }
             VStack(spacing: 2) {
                 if let battery {
-                    if let watts = battery.watts, watts > 0 {
-                        if battery.systemWatts != nil {
-                            powerRow("minus.plus.batteryblock", battery.rateLabel,
-                                     watts.formatted(.number.precision(.fractionLength(1))) + " W")
-                                .help(battery.source)
-                        }
-                    } else {
+                    if battery.draw?.kind == .input, let load = battery.systemRate,
+                       battery.state == .charging || (battery.watts ?? 0) > 0 {
+                        powerRow("laptopcomputer", "System draw", load)
+                            .help("Operating load, excluding battery charging. Sensors update separately.")
+                    }
+                    if let watts = battery.watts, watts > 0, battery.draw?.kind != .pack {
+                        powerRow("minus.plus.batteryblock", battery.rateLabel,
+                                 watts.formatted(.number.precision(.fractionLength(1))) + " W")
+                            .help(battery.source)
+                    } else if battery.draw?.kind != .pack {
                         powerRow("minus.plus.batteryblock", "Battery", battery.watts == nil ? "Unavailable" : "Idle")
                             .help(battery.source)
                     }
@@ -373,6 +376,9 @@ struct Dashboard: View {
                         \(battery?.summary ?? "No battery")
                         Battery: \(battery?.source ?? "—"), \(details?.millivolts.map(String.init) ?? "—") mV
                         SystemLoad: \(battery?.telemetryMW.map(String.init) ?? "—") mW
+                        SystemPowerIn: \(battery?.inputMW.map(String.init) ?? "—") mW
+                        Draw source: \(battery?.draw?.sensor ?? "unavailable")
+                        Operating load: \(battery?.systemRate ?? "—")
                         System source: \(battery?.systemWatts == nil ? "unavailable" : battery?.systemSource ?? "—")
                         \(display.label): \(display.value) (last Everyday sample); \(display.diagnostics)
                         Optimized charging: \(details?.optimizedStatus ?? "Not reported")
@@ -441,16 +447,22 @@ struct Dashboard: View {
             battery.minutes != nil ? (battery.state == .charging ? "Until full" : "Time left") :
             battery.onAdapter ? "Power adapter" : battery.state == .charging ? "Time to full pending" : "Battery status"
         let hasTime = battery.approximateTime != nil || battery.minutes != nil
-        let useBattery = battery.systemWatts == nil && (battery.watts ?? 0) > 0
-        let rate = useBattery ? battery.rate : battery.systemRate ?? "—"
-        let rateLabel = useBattery ? battery.rateLabel : "System draw"
+        let draw = battery.draw
+        let rate = draw?.rate ?? "—"
+        let rateLabel = draw?.kind.rawValue ?? "Total draw"
+        let help = switch draw?.kind {
+        case .input: "Power entering the Mac, including charging. Not wall power or adapter rating."
+        case .pack: "Power drawn from the battery. " + battery.source
+        case .load: "Total unavailable. Operating load only, excluding charging."
+        case nil: "No reliable power reading"
+        }
         return VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(styled(time, size: hasTime ? 34 : 22))
                 Spacer(minLength: 8)
                 Text(styled(rate, size: 22))
                     .foregroundStyle(rate == "—" ? colors.detail : colors.text)
-                    .help(useBattery ? battery.source : "\(battery.systemSource), not adapter rating or app power")
+                    .help(help)
             }
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
             HStack {

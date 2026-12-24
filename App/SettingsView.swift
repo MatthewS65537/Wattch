@@ -92,8 +92,8 @@ struct SettingsView: View {
             Toggle("Time left on battery", isOn: $menuTimeLeft)
             Toggle("Time until full", isOn: $menuUntilFull)
             Toggle(isOn: $menuWatts) {
-                Text("System power")
-                Text("Whole-Mac power, checked about once a minute while shown")
+                Text("Total draw")
+                Text("Mac input including charging, or battery draw. “Load” means system use only.")
             }
         } footer: {
             Text("Times appear only while an estimate is available.")
@@ -164,15 +164,14 @@ private struct MenuBarPreview: View {
     let watts: Bool
 
     private static let samples: [(caption: String, battery: Battery)] = {
-        var draining = Battery(current: 72, maximum: 100, onAC: false, charging: false, charged: false,
-                               emptyMinutes: 155, fullMinutes: nil)
-        draining.systemWatts = 9.6
+        let draining = Battery(current: 72, maximum: 100, onAC: false, charging: false, charged: false,
+                               emptyMinutes: 155, fullMinutes: nil, millivolts: 12000, milliamps: -800)
         var charging = Battery(current: 41, maximum: 100, onAC: true, charging: true, charged: false,
                                emptyMinutes: nil, fullMinutes: 65)
-        charging.systemWatts = 14.2
+        charging.inputWatts = 42.2
         var full = Battery(current: 100, maximum: 100, onAC: true, charging: false, charged: true,
                            emptyMinutes: nil, fullMinutes: nil)
-        full.systemWatts = 6.3
+        full.inputWatts = 6.3
         return [("On battery", draining), ("Charging", charging), ("Charged", full)]
     }()
 

@@ -21,18 +21,17 @@ struct History {
             return nil
         }
         battery.approximateTime = nil
-        let system = battery.systemWatts != nil
-        let sensor = system ? battery.systemSource : battery.currentSensor
-        if state != battery.state || sensor != source || date < (samples.last?.date ?? date) {
+        guard let draw = battery.draw, draw.watts.isFinite, draw.watts > 0 else {
+            self = History()
+            return battery
+        }
+        let watts = draw.watts
+        if state != battery.state || draw.sensor != source || date < (samples.last?.date ?? date) {
             samples.removeAll(keepingCapacity: true)
         }
         state = battery.state
-        source = sensor
-        label = system ? "System draw" : battery.rateLabel
-        guard let watts = battery.systemWatts ?? battery.watts, watts.isFinite, watts > 0 else {
-            samples.removeAll(keepingCapacity: true)
-            return battery
-        }
+        source = draw.sensor
+        label = draw.kind.rawValue
         let cutoff = date.addingTimeInterval(-Self.window)
         if let first = samples.first, first.date < cutoff {
             samples.removeFirst(samples.firstIndex { $0.date >= cutoff } ?? samples.count)
@@ -51,6 +50,7 @@ struct History {
             }
         }
         if let last = samples.last, date.timeIntervalSince(last.date) < 5 {
+            samples[samples.count - 1] = Sample(date: last.date, watts: watts)
             return battery
         }
         if samples.capacity == 0 { samples.reserveCapacity(Int(Self.window / 5) + 1) }

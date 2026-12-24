@@ -79,8 +79,34 @@ for i in 0...3600 {
     history.record(draining, at: start.addingTimeInterval(Double(i)))
 }
 precondition(history.samples.count == 181)
-history.record(charging, at: start.addingTimeInterval(3601))
-precondition(history.samples.count == 1 && history.samples.first?.watts == 24)
+var powered = charging
+powered.applyPower(loadMW: 12000, inputMW: 36000, fresh: true) { $0 == "PDTR" ? 41.7 : 17.5 }
+history.record(powered, at: start.addingTimeInterval(3601))
+precondition(history.samples.count == 1 && history.samples.first?.watts == 41.7)
+precondition(powered.watts == 24 && powered.systemWatts == 17.5 && powered.draw?.kind == .input)
+precondition(powered.compactTitle(preferences: [Preference.menuWatts: true]) == "41.7W")
+powered.inputWatts = 43
+history.record(powered, at: start.addingTimeInterval(3602))
+precondition(history.samples.map(\.watts) == [43])
+powered.applyPower(loadMW: 12000, inputMW: 36000, fresh: true) { _ in 0 }
+history.record(powered, at: start.addingTimeInterval(3611))
+precondition(history.samples.map(\.watts) == [36] && powered.systemWatts == 12)
+powered.applyPower(loadMW: 12000, inputMW: 0, fresh: true) { _ in nil }
+precondition(powered.draw?.kind == .load && powered.draw?.watts == 12)
+powered.applyPower(loadMW: 12000, inputMW: 36000, fresh: false) { _ in .nan }
+precondition(powered.draw == nil && powered.watts == 24)
+precondition(Battery.fresh(10, now: 75) && !Battery.fresh(10, now: 101))
+var unplugged = reading(minutes: nil)
+unplugged.remainingWh = 42
+unplugged.applyPower(loadMW: 10000, inputMW: 36000, fresh: true) { key in
+    precondition(key == "PSTR")
+    return 21
+}
+precondition(history.record(unplugged, at: start.addingTimeInterval(3621))?.approximateTime == "≈5h")
+precondition(history.samples.map(\.watts) == [8.4] && unplugged.draw?.kind == .pack)
+var acFull = reading(true, charged: true, level: 100, current: 0)
+acFull.applyPower(loadMW: 12279, inputMW: 12279, fresh: false) { $0 == "PDTR" ? 23.1 : 12.3 }
+precondition(acFull.draw?.watts == 23.1 && acFull.watts == 0 && acFull.statusTime == "Full")
 history.record(nil, at: start)
 precondition(history.samples.isEmpty)
 print("Battery states, estimates, power validation and bounded history passed")
@@ -107,7 +133,7 @@ precondition(live.samples.count == 1)
 precondition(live.record(draining, at: start.addingTimeInterval(100))?.statusTime == "5h 20m left")
 precondition(live.label == "Battery draw" && live.samples.map(\.watts) == [8.4])
 live.record(charging, at: start.addingTimeInterval(110))
-precondition(live.label == "Charge rate")
+precondition(live.samples.isEmpty && live.label.isEmpty && charging.draw == nil)
 live.record(firstRead, at: start.addingTimeInterval(120))
 precondition(live.samples.count == 1)
 var lost = firstEstimate
@@ -309,7 +335,7 @@ for (sample, key, expected) in [
     var measured = sample
     measured.systemWatts = 12
     precondition(measured.compactTitle(preferences: [key: true, Preference.menuWatts: true]) ==
-                 (expected.isEmpty ? "12W" : expected + "  12W"))
+                 (expected.isEmpty ? "12W load" : expected + "  12W load"))
 }
 suite.removePersistentDomain(forName: "wattch-tests")
 print("Trace runs, pruning, power mode cache, top-app ranking and preference filtering passed")
